@@ -45,7 +45,7 @@ jobs:
       - name: Install dependencies
         run: |
           npm install --save-dev @playwright/test @axe-core/playwright axe-core
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps chromium webkit
       
       - name: Start local server
         run: |

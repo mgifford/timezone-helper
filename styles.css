@@ -489,8 +489,8 @@ a:focus-visible {
   #themeToggle {
     top: 0.5rem;
     right: 0.5rem;
-    width: 2.25rem;
-    height: 2.25rem;
+    width: 2.75rem;
+    height: 2.75rem;
   }
 
   /* Textarea fills full width */
