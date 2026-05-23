@@ -1,0 +1,13 @@
+{
+  "dataFile": "timezones-complete.json",
+  "tzdbVersion": "unknown – see PROVENANCE.md for how to determine and update this",
+  "generatedAt": "unknown – update when regenerating the data file",
+  "sourceUrls": [
+    "https://www.iana.org/time-zones",
+    "https://www.geonames.org/export/",
+    "https://cldr.unicode.org/"
+  ],
+  "entryCount": 2460,
+  "uniqueTimezoneIdentifiers": 327,
+  "notes": "Pre-processed city list with IANA timezone identifiers, country codes, lat/lon and DST flags. See PROVENANCE.md for update instructions and validation checklist."
+}

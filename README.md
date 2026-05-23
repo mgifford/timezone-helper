@@ -29,7 +29,7 @@ You can host it directly on GitHub Pages. There is no backend: everything runs i
 
 Runtime data is loaded from:
 
-- `data/timezones-filtered.json`
+- `data/timezones-complete.json`
 
 Each entry looks like:
 
@@ -56,6 +56,17 @@ The app normalises this to an internal structure:
 - `people`: integer, default 1
 
 Cities with the same `tz` are effectively part of the same time-zone “bucket”. The UI still shows a city name, but the scoring is per time zone.
+
+### Data provenance and freshness
+
+See [`data/PROVENANCE.md`](data/PROVENANCE.md) for:
+
+- Canonical sources (IANA tzdb, GeoNames, CLDR).
+- When and how to update the data.
+- Validation checklist before merging a data update.
+
+Machine-readable metadata is in [`data/metadata.json`](data/metadata.json).  
+Always update both files together when regenerating the city list.
 
 ---
 
@@ -342,6 +353,21 @@ Planned improvements:
   - Update polls when participants change.
 - More explicit configuration of “acceptable” work hours per region.
 - Better visualisation (e.g. a light/dark world map) tied to the selected times.
+- Add `data/generate.mjs` for reproducible data pipeline from IANA tzdb + GeoNames.
+- Add `data/validate.mjs` to check IANA validity, slug uniqueness, and field completeness.
+- Automated weekly check for new tzdb releases (GitHub Actions).
+- Phased adoption of the [Temporal API](https://tc39.es/proposal-temporal/) once it
+  reaches broad browser support, replacing custom date-math helpers.
+
+## Maintenance checklist
+
+Run these steps periodically (suggested: every 6 months or after major DST news):
+
+1. Check https://www.iana.org/time-zones for a new tzdb release.
+2. Follow the steps in `data/PROVENANCE.md` to regenerate `timezones-complete.json`.
+3. Update `data/metadata.json` (`tzdbVersion`, `generatedAt`, `entryCount`).
+4. Verify the app loads correctly in a browser and DST warnings fire as expected.
+5. Run `npm run quality:all` to confirm no regressions.
 
 ## AI Disclosure
 
