@@ -169,3 +169,65 @@ for (const page of pagesToTest) {
     });
   });
 }
+
+// ---------------------------------------------------------------------------
+// Mobile-viewport tests
+// Validates that the app is usable on a typical smartphone screen (375 × 667)
+// and that key interactive elements meet touch-target requirements (≥ 44 px).
+// ---------------------------------------------------------------------------
+
+test.describe('Mobile viewport – Home Page', () => {
+  const MOBILE_WIDTH  = 375;
+  const MOBILE_HEIGHT = 667;
+  const MIN_TOUCH_TARGET = 44; // pixels
+
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: MOBILE_WIDTH, height: MOBILE_HEIGHT });
+    await page.goto(`${BASE_URL}/`, { waitUntil: 'domcontentloaded' });
+  });
+
+  test('page renders without horizontal scroll', async ({ page }) => {
+    const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+    const clientWidth = await page.evaluate(() => document.documentElement.clientWidth);
+    expect(scrollWidth, 'Page should not overflow horizontally on mobile').toBeLessThanOrEqual(clientWidth + 2);
+  });
+
+  test('Add city button meets minimum touch target height', async ({ page }) => {
+    const btn = page.locator('button[type="submit"]').first();
+    const box = await btn.boundingBox();
+    expect(box, 'Add city button should be visible').not.toBeNull();
+    expect(box.height, `Add city button height should be ≥ ${MIN_TOUCH_TARGET}px`).toBeGreaterThanOrEqual(MIN_TOUCH_TARGET);
+  });
+
+  test('theme toggle button meets minimum touch target size', async ({ page }) => {
+    const btn = page.locator('#themeToggle');
+    const box = await btn.boundingBox();
+    expect(box, 'Theme toggle should be visible').not.toBeNull();
+    expect(box.width,  `Theme toggle width should be ≥ ${MIN_TOUCH_TARGET}px`).toBeGreaterThanOrEqual(MIN_TOUCH_TARGET);
+    expect(box.height, `Theme toggle height should be ≥ ${MIN_TOUCH_TARGET}px`).toBeGreaterThanOrEqual(MIN_TOUCH_TARGET);
+  });
+
+  test('city input meets minimum touch target height', async ({ page }) => {
+    const input = page.locator('#cityInput');
+    const box = await input.boundingBox();
+    expect(box, 'City input should be visible').not.toBeNull();
+    expect(box.height, `City input height should be ≥ ${MIN_TOUCH_TARGET}px`).toBeGreaterThanOrEqual(MIN_TOUCH_TARGET);
+  });
+
+  test('no critical or serious accessibility violations at mobile viewport', async ({ page }) => {
+    const accessibilityScanResults = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+      .analyze();
+
+    const critical = accessibilityScanResults.violations.filter(v => v.impact === 'critical');
+    const serious  = accessibilityScanResults.violations.filter(v => v.impact === 'serious');
+
+    if (critical.length || serious.length) {
+      console.log('Mobile a11y violations:', JSON.stringify([...critical, ...serious], null, 2));
+    }
+
+    expect([...critical, ...serious],
+      `Found ${critical.length} critical and ${serious.length} serious a11y violations at mobile viewport`
+    ).toHaveLength(0);
+  });
+});

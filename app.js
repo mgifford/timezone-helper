@@ -622,113 +622,88 @@ function userLocalTimeToUtc(dateInfo, timeInfo) {
 }
 
 
-// 8. DST helpers (Europe & North America only)
+// 8. DST helpers – using Intl.DateTimeFormat for all IANA zones
 
-function getDstRegionForTz(tz) {
-  if (!tz) return null;
-  if (tz.startsWith("Europe/")) return "eu";
-  if (tz.startsWith("America/")) return "na";
-  return null;
-}
-
-function getDstPattern(region) {
-  if (region === "eu") {
-    return "Last Sunday in March & October";
-  }
-  if (region === "na") {
-    return "Second Sunday in March & First Sunday in November";
-  }
-  return "";
-}
-
-// weekday: 0=Sunday..6=Saturday, nth>=1
-function getNthWeekdayOfMonth(year, monthIndex, weekday, nth) {
-  const first = new Date(Date.UTC(year, monthIndex, 1));
-  const firstWeekday = first.getUTCDay();
-  const diff = (weekday - firstWeekday + 7) % 7;
-  const day = 1 + diff + (nth - 1) * 7;
-  return new Date(Date.UTC(year, monthIndex, day, 2, 0)); // 02:00 UTC-ish
-}
-
-function getLastWeekdayOfMonth(year, monthIndex, weekday) {
-  const last = new Date(Date.UTC(year, monthIndex + 1, 0)); // last day of month
-  const lastWeekday = last.getUTCDay();
-  const diff = (lastWeekday - weekday + 7) % 7;
-  const day = last.getUTCDate() - diff;
-  return new Date(Date.UTC(year, monthIndex, day, 1, 0)); // 01:00 UTC-ish
-}
-
-function getNaDstDates(year) {
-  // North America: second Sunday in March, first Sunday in November
-  const startUtc = getNthWeekdayOfMonth(year, 2, 0, 2);  // March, Sunday, 2nd
-  const endUtc   = getNthWeekdayOfMonth(year, 10, 0, 1); // November, Sunday, 1st
-  return { startUtc, endUtc };
-}
-
-function getEuDstDates(year) {
-  // Europe: last Sunday in March and October
-  const startUtc = getLastWeekdayOfMonth(year, 2, 0); // March
-  const endUtc   = getLastWeekdayOfMonth(year, 9, 0); // October
-  return { startUtc, endUtc };
+/**
+ * Returns the UTC offset in minutes for a timezone at a given UTC date.
+ * Positive means the local clock is ahead of UTC (e.g. UTC+5 → 300).
+ */
+function getUtcOffsetAtDate(tz, date) {
+  const local = localTimeParts(date, tz);
+  const localMs = Date.UTC(
+    local.year, local.month - 1, local.day,
+    local.hour, local.minute, local.second
+  );
+  return Math.round((localMs - date.getTime()) / 60000);
 }
 
 /**
- * For a DST-observing European / North American time zone and a reference date,
- * returns an object:
+ * Finds DST transition dates within a calendar year by checking each month
+ * boundary for a UTC offset change, then binary-searching within that month.
+ * Returns an array of 0, 1 or 2 Date objects.
+ */
+function findDstTransitionsInYear(tz, year) {
+  const transitions = [];
+  const msPerDay = 86400000;
+
+  for (let month = 0; month < 12; month++) {
+    const monthStart = new Date(Date.UTC(year, month, 1));
+    const nextMonthStart = new Date(Date.UTC(year, month + 1, 1));
+    if (getUtcOffsetAtDate(tz, monthStart) !== getUtcOffsetAtDate(tz, nextMonthStart)) {
+      // Binary-search for the transition day within this month
+      let lo = monthStart.getTime();
+      let hi = nextMonthStart.getTime();
+      const loOffset = getUtcOffsetAtDate(tz, monthStart);
+      while (hi - lo > msPerDay) {
+        const mid = lo + Math.floor((hi - lo) / 2);
+        if (getUtcOffsetAtDate(tz, new Date(mid)) === loOffset) {
+          lo = mid;
+        } else {
+          hi = mid;
+        }
+      }
+      transitions.push(new Date(hi));
+    }
+  }
+  return transitions;
+}
+
+/**
+ * For a DST-observing timezone and a reference date, returns:
  * {
  *   observes: true,
- *   region: "eu" | "na",
- *   pattern: "Last Sunday in March & October" | "Second Sunday in March & First Sunday in November",
- *   startUtc, endUtc,
- *   upcoming: boolean,     // within 30 days before next change
- *   firstWeekAfter: boolean // within 7 days after change
+ *   upcoming: boolean,       // transition within 30 days ahead
+ *   firstWeekAfter: boolean, // within 7 days after a transition
+ *   transitionDates: Date[]  // transition dates found in the reference year
  * }
- * or null if DST doesn't apply.
+ * or null if DST doesn't apply to this timezone/year.
+ * Works for all IANA zones, not just Europe/* and America/*.
  */
 function getDstStatus(city, referenceDateUtc) {
   if (!city.observesDst) return null;
 
-  const region = getDstRegionForTz(city.tz);
-  if (!region) return null;
-
+  // Confirm dynamically that this zone actually shifts offset across the year
   const year = referenceDateUtc.getUTCFullYear();
-  let dates;
-  if (region === "na") {
-    dates = getNaDstDates(year);
-  } else if (region === "eu") {
-    dates = getEuDstDates(year);
-  } else {
-    return null;
+  const jan = new Date(Date.UTC(year, 0, 15));
+  const jul = new Date(Date.UTC(year, 6, 15));
+  if (getUtcOffsetAtDate(city.tz, jan) === getUtcOffsetAtDate(city.tz, jul)) {
+    return null; // no DST shift this year
   }
 
-  const { startUtc, endUtc } = dates;
-  const msPerDay = 24 * 60 * 60 * 1000;
-  const daysUntilStart = (startUtc - referenceDateUtc) / msPerDay;
-  const daysUntilEnd   = (endUtc   - referenceDateUtc) / msPerDay;
+  const transitions = findDstTransitionsInYear(city.tz, year);
+  const msPerDay = 86400000;
+  const refMs = referenceDateUtc.getTime();
 
-  const upcoming =
-    (daysUntilStart >= 0 && daysUntilStart <= 30) ||
-    (daysUntilEnd   >= 0 && daysUntilEnd   <= 30);
+  let upcoming = false;
+  let firstWeekAfter = false;
 
-  const inFirstWeekAfterStart =
-    referenceDateUtc >= startUtc &&
-    referenceDateUtc < new Date(startUtc.getTime() + 7 * msPerDay);
+  for (const t of transitions) {
+    const diff = (t.getTime() - refMs) / msPerDay;
+    if (diff >= 0 && diff <= 30) upcoming = true;
+    if (diff < 0 && diff >= -7) firstWeekAfter = true;
+  }
 
-  const inFirstWeekAfterEnd =
-    referenceDateUtc >= endUtc &&
-    referenceDateUtc < new Date(endUtc.getTime() + 7 * msPerDay);
-
-  const firstWeekAfter = inFirstWeekAfterStart || inFirstWeekAfterEnd;
-
-  return {
-    observes: true,
-    region,
-    pattern: getDstPattern(region),
-    startUtc,
-    endUtc,
-    upcoming,
-    firstWeekAfter
-  };
+  return { observes: true, upcoming, firstWeekAfter, transitionDates: transitions };
 }
 
 
@@ -826,9 +801,14 @@ function renderCitiesTable() {
   citiesInPoll.forEach(city => {
     const tr = document.createElement("tr");
 
-    // Time zone (primary)
+    // Time zone (primary) with current UTC offset
     const tdTz = document.createElement("td");
-    tdTz.textContent = city.tz;
+    const offsetMins = getUtcOffsetAtDate(city.tz, new Date());
+    const sign = offsetMins >= 0 ? "+" : "−";
+    const absH = Math.floor(Math.abs(offsetMins) / 60);
+    const absM = Math.abs(offsetMins) % 60;
+    const offsetLabel = `UTC${sign}${pad2(absH)}${absM ? ":" + pad2(absM) : ""}`;
+    tdTz.textContent = `${city.tz} (${offsetLabel})`;
     tr.appendChild(tdTz);
 
     // Example city name (secondary)
@@ -1057,12 +1037,15 @@ function generateMarkdown(slots, lengthMinutes, referenceDateUtc) {
 
       let line = `   - ${city.name}: ${rng}`;
 
-      // Always include DST info for DST-observing EU/NA cities
+      // Always include DST info for DST-observing cities
       if (dst && dst.observes) {
-        if (dst.pattern) {
-          line += ` - Daylight Savings (${dst.pattern})`;
+        if (dst.transitionDates && dst.transitionDates.length) {
+          const dateStr = dst.transitionDates
+            .map(d => `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`)
+            .join(" & ");
+          line += ` - Observes DST (${dateStr})`;
         } else {
-          line += " - Daylight Savings";
+          line += " - Observes DST";
         }
 
         if (dst.firstWeekAfter) {
