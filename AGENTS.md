@@ -138,6 +138,7 @@ npm run test:unit            # Helper unit tests only
 npm run test:data            # City-data invariants and known-defect inventory
 npm run test:e2e             # Browser smoke tests only
 npm run test:state           # Meeting-state links, storage, history, and zero counts
+npm run test:scoring         # Full-day search, interval scoring, and tradeoff labels
 npm run test:timezone        # Pinned rules, wall-time gaps/folds, and local meeting dates
 npm run test:accessibility   # Accessibility and preference-state scans only
 npm run security:check       # Security only

@@ -7,6 +7,7 @@ import {
   waitForCityData,
 } from "./helpers/app-fixtures.js";
 import { serializeMeetingState } from "../src/meeting-state.js";
+import { SCORING_POLICY_VERSION } from "../src/meeting-scoring.js";
 import { getRuleMetadata } from "../src/timezone-rules.js";
 
 const RULE_VERSION = getRuleMetadata().release;
@@ -19,6 +20,7 @@ const meetingState = (overrides = {}) => ({
   durationMinutes: 90,
   proposedTime: "19:00",
   foldOccurrence: null,
+  scoringPolicy: SCORING_POLICY_VERSION,
   cities: [
     { slug: "paris_fr", people: 1 },
     { slug: "ottawa_ca", people: 1 },
@@ -81,6 +83,7 @@ test("a copied v2 link restores the full setup in a different browser timezone",
   expect(params.get("time")).toBe("12:30");
   expect(params.get("cities")).toBe("paris_fr:1,ottawa_ca:1");
   expect(params.get("rules")).toBe(RULE_VERSION);
+  expect(params.get("scoring")).toBe(SCORING_POLICY_VERSION);
 
   await installClipboardCapture(page);
   await page.locator("#copyMeetingLinkBtn").click();
@@ -334,6 +337,26 @@ test("a link from an older rules release is recalculated with a visible warning"
   );
   await expect(page.locator("#stateStatus")).toContainText(
     `recalculated with the bundled IANA ${RULE_VERSION} rules`,
+  );
+  await expect(page.locator("#dateInput")).toHaveValue("2026-07-15");
+  await expect(page.locator("#suggestionsContainer")).toContainText("Option A");
+});
+
+test("a previous v2 link without a scoring policy still loads with a warning", async ({
+  page,
+}) => {
+  const oldLink = linkFor().replace(
+    `&scoring=${encodeURIComponent(SCORING_POLICY_VERSION)}`,
+    "",
+  );
+  expect(oldLink).not.toContain("scoring=");
+  await openApp(page, { url: `${APP_URL}${oldLink}` });
+
+  await expect(page.locator("#stateStatus")).toContainText(
+    "This link predates recorded scoring policy versions.",
+  );
+  await expect(page.locator("#stateStatus")).toContainText(
+    `Results use the current ${SCORING_POLICY_VERSION} policy.`,
   );
   await expect(page.locator("#dateInput")).toHaveValue("2026-07-15");
   await expect(page.locator("#suggestionsContainer")).toContainText("Option A");

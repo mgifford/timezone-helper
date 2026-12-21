@@ -16,12 +16,13 @@
     "test:data": "node --test \"tests/data/*.test.mjs\"",
     "test:e2e": "playwright test tests/smoke.spec.js",
     "test:state": "playwright test tests/state.spec.js",
+    "test:scoring": "playwright test tests/scoring.spec.js",
     "test:timezone": "playwright test tests/timezone-rules.spec.js tests/meeting-time.spec.js",
     "test:accessibility": "playwright test tests/accessibility.spec.js",
     "validate:html": "html-validate \"*.html\"",
     "security:check": "python3 .github/scripts/security-check.py && node scripts/security-scan.mjs",
     "check:docs": "node scripts/check-local-links.mjs",
-    "quality:all": "npm run validate:html && npm run security:check && npm run check:docs && npm run test:unit && npm run test:data && npm run test:e2e && npm run test:state && npm run test:timezone && npm run test:accessibility"
+    "quality:all": "npm run validate:html && npm run security:check && npm run check:docs && npm run test:unit && npm run test:data && npm run test:e2e && npm run test:state && npm run test:scoring && npm run test:timezone && npm run test:accessibility"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

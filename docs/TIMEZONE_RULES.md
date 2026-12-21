@@ -157,6 +157,6 @@ time plus each offset; UI and Markdown consume the same normalized option
 model. Start/end dates cross midnight explicitly instead of using
 `(different day)`, and a meeting that crosses a transition shows both offsets.
 
-The candidate search still uses the existing 06:00–21:00 local band and
-start/end-hour scoring; expanding to the whole reference day and revising
-fairness/scoring belongs to issue #16.
+The meeting search uses these rules for a full-reference-date 15-minute
+grid, including both sides of repeated times and exact elapsed-interval
+scoring. See [SCORING_MODEL.md](SCORING_MODEL.md).

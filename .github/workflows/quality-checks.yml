@@ -79,6 +79,9 @@ jobs:
       - name: Run meeting state and link tests
         run: npm run test:state
 
+      - name: Run meeting scoring and burden tests
+        run: npm run test:scoring
+
       - name: Run time-zone and meeting-time browser tests
         run: npm run test:timezone
 

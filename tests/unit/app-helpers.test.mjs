@@ -10,17 +10,6 @@ test("slugifyCity produces stable URL-safe city keys", () => {
   assert.equal(app.evaluate('slugifyCity("  ", "")'), "city");
 });
 
-test("an explicit zero participant count contributes no cost", () => {
-  const app = loadApp();
-
-  assert.equal(
-    app.evaluate(
-      'costForSlot({ tz: "UTC", people: 0 }, new Date("2026-07-15T12:00:00Z"), 60)',
-    ),
-    0,
-  );
-});
-
 test("clock-change warnings ignore offset-neutral DST state changes", () => {
   const app = loadApp();
   const status = app.evaluateJson(

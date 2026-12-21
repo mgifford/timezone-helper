@@ -1,4 +1,5 @@
 import { getTodayDateValue, parseDateValue, parseTimeValue } from "./meeting-time.js";
+import { SCORING_POLICY_VERSION } from "./meeting-scoring.js";
 import { getRuleMetadata, hasZone } from "./timezone-rules.js";
 
 export const STATE_VERSION = 2;
@@ -13,6 +14,7 @@ const V2_PARAMETERS = new Set([
   "minutes",
   "time",
   "fold",
+  "scoring",
   "cities",
   "rules",
 ]);
@@ -46,6 +48,7 @@ export function makeDefaultMeetingState({
     proposedTime: null,
     foldOccurrence: null,
     cities: [],
+    scoringPolicy: SCORING_POLICY_VERSION,
     ruleVersion: getRuleMetadata().release,
   };
 }
@@ -137,6 +140,20 @@ export function normalizeMeetingState(candidate, { cityExists = () => true } = {
     );
   }
 
+  const scoringPolicy =
+    candidate.scoringPolicy === undefined ? null : candidate.scoringPolicy;
+  if (
+    scoringPolicy !== null &&
+    (typeof scoringPolicy !== "string" || !scoringPolicy.trim())
+  ) {
+    issues.push(
+      issue(
+        "invalid-scoring-policy",
+        "The meeting state contains an invalid scoring policy identifier.",
+      ),
+    );
+  }
+
   const cities = candidate.cities;
   const normalizedCities = [];
   if (!Array.isArray(cities)) {
@@ -200,6 +217,7 @@ export function normalizeMeetingState(candidate, { cityExists = () => true } = {
       durationMinutes,
       proposedTime,
       foldOccurrence,
+      scoringPolicy,
       cities: normalizedCities,
       ruleVersion,
     },
@@ -226,6 +244,7 @@ export function serializeMeetingState(state) {
   params.set("minutes", String(value.durationMinutes));
   if (value.proposedTime !== null) params.set("time", value.proposedTime);
   if (value.foldOccurrence !== null) params.set("fold", value.foldOccurrence);
+  if (value.scoringPolicy !== null) params.set("scoring", value.scoringPolicy);
   params.set("cities", serializeCities(value.cities));
   params.set("rules", value.ruleVersion);
 
@@ -350,6 +369,10 @@ function parseV2(hash, cityExists) {
   let foldOccurrence = params.get("fold");
   if (foldOccurrence === "") foldOccurrence = null;
 
+  let scoringPolicy = params.get("scoring");
+  if (scoringPolicy === "") scoringPolicy = null;
+  const hasScoringPolicy = params.has("scoring");
+
   const cities = params.has("cities")
     ? parseV2CityList(params.get("cities"), cityExists, issues)
     : [];
@@ -362,6 +385,7 @@ function parseV2(hash, cityExists) {
       durationMinutes,
       proposedTime,
       foldOccurrence,
+      scoringPolicy,
       cities,
       ruleVersion: params.get("rules"),
     },
@@ -373,7 +397,12 @@ function parseV2(hash, cityExists) {
     return { kind: "invalid", state: null, issues, missing: [] };
   }
 
-  return { kind: "v2", state: normalized.state, issues: [], missing: [] };
+  return {
+    kind: "v2",
+    state: normalized.state,
+    issues: [],
+    missing: hasScoringPolicy ? [] : ["scoring policy"],
+  };
 }
 
 function parseLegacyCityList(rest, cityExists, issues) {
@@ -472,6 +501,7 @@ function parseLegacy(hash, { cityExists, defaultReferenceZone, nowMs, currentRul
     proposedTime: null,
     foldOccurrence: null,
     cities,
+    scoringPolicy: SCORING_POLICY_VERSION,
     ruleVersion: currentRuleVersion,
   };
 
@@ -485,6 +515,7 @@ function parseLegacy(hash, { cityExists, defaultReferenceZone, nowMs, currentRul
       "meeting length",
       "proposed time",
       "time-zone rules version",
+      "scoring policy",
     ],
   };
 }
