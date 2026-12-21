@@ -72,9 +72,10 @@ The committed checks are a regression baseline, not a compliance score:
 Playwright runs Chromium, Firefox, desktop WebKit, Pixel 5, and iPhone 12
 profiles. The test clock is fixed to `2026-07-15T20:00:00Z` with browser timezone
 `America/Toronto`. Axe artifacts record rule IDs, targets, impact, incomplete
-results, and browser/dependency versions under `test-results/` and the
-Playwright report. A passing scan only means those rules did not detect a
-violation in those states.
+results, and browser/dependency versions. The attached axe JSON is embedded in
+`test-results.json` and the Playwright HTML report; failures may also add
+screenshots, videos, and traces under `test-results/`. A passing scan only
+means those rules did not detect a violation in those states.
 
 ## Required manual checks
 

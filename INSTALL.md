@@ -71,8 +71,9 @@ Playwright starts [tests/server.mjs](tests/server.mjs) automatically. It does
 not require a separate server process. The smoke suite checks the initial
 state, explicit city entry, populated suggestions and Markdown, and local
 assets under the subpath. The accessibility suite records axe results,
-browser/dependency versions, and screenshots/traces in `test-results/` and
-`playwright-report/`.
+browser/dependency versions, and screenshots/traces in `test-results.json` and
+`playwright-report/`; failures may add screenshots, videos, and traces under
+`test-results/`.
 
 ## Updating the city data
 
