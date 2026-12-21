@@ -13,7 +13,6 @@ let selectedFoldInstantMs = null;
 
 // In-memory state
 let allCities = [];              // all cities from JSON
-let allCitiesByNameLower = {};   // name.toLowerCase() -> city object
 let citiesInPoll = [];           // selected cities (time zones / cities)
 
 // User timezone
@@ -218,7 +217,7 @@ async function loadCitiesJson() {
     allCities = data.map(entry => {
       const name = entry.city || entry.tz || "Unknown";
       const countryCode = entry.countryCode || "";
-      const country = countryCode || entry.country || "";
+      const country = String(entry.country || countryCode || "");
       const tz = entry.tz || entry.timezone || "";
       const identifiers = Array.isArray(entry.identifiers)
         ? entry.identifiers.map(String)
@@ -233,24 +232,14 @@ async function loadCitiesJson() {
         slug: slugifyCity(name, countryCode),
         name: String(name),
         displayName,
-        country: String(country),
+        country,
+        countryCode: String(countryCode),
         tz: String(tz),
         identifiers,
         lat,
         lon,
         people: 1
       };
-    });
-
-    // index by case-insensitive name and displayName for autocomplete lookup
-    allCitiesByNameLower = {};
-    allCities.forEach(c => {
-      const nameKey = c.name.toLowerCase();
-      allCitiesByNameLower[nameKey] = c;
-      const displayKey = c.displayName.toLowerCase();
-      if (displayKey !== nameKey) {
-        allCitiesByNameLower[displayKey] = c;
-      }
     });
 
     populateCityDatalist();
@@ -474,61 +463,80 @@ function commitMeetingStateFromControls({ clearStatus = true } = {}) {
 
 // 4. City add/remove
 
-function addCityByName(nameRaw) {
-  const name = (nameRaw || "").trim();
+function setAddCityError(message) {
   const errEl = document.getElementById("addCityError");
-
-  if (!name) {
-    if (errEl) {
-      errEl.textContent = "Please type a city name.";
-      errEl.style.display = "block";
-    }
-    return;
-  }
-
-  const city = allCitiesByNameLower[name.toLowerCase()];
-  if (!city) {
-    if (errEl) {
-      errEl.textContent = `No city named "${name}" found in data.`;
-      errEl.style.display = "block";
-    }
-    return;
-  }
-
-  const already = citiesInPoll.find(c => c.slug === city.slug);
-  if (already) {
-    if (errEl) {
-      errEl.textContent = `"${city.name}" is already in the list.`;
-      errEl.style.display = "block";
-    }
-    return;
-  }
-
-  if (errEl) {
-    errEl.textContent = "";
-    errEl.style.display = "none";
-  }
-
-  const clone = { ...city, people: 1 };
-  citiesInPoll.push(clone);
-  citiesInPoll.sort((a, b) => b.lon - a.lon);
-
-  renderCitiesTable();
-  renderSuggestions();
-  commitMeetingStateFromControls();
+  if (!errEl) return;
+  errEl.textContent = message || "";
+  errEl.style.display = message ? "block" : "none";
 }
 
-// Auto-add when the user chooses an exact city name from the datalist
-function autoAddCityIfExactMatch(nameRaw) {
+function findCityMatches(queryRaw) {
+  const query = String(queryRaw || "").trim();
+  if (!query) return [];
+
+  const lower = query.toLowerCase();
+  const displayMatches = allCities.filter(
+    city => city.displayName.toLowerCase() === lower
+  );
+  if (displayMatches.length) return displayMatches;
+
+  const commaIndex = query.indexOf(",");
+  if (commaIndex > 0) {
+    const cityPart = query.slice(0, commaIndex).trim().toLowerCase();
+    const qualifier = query.slice(commaIndex + 1).trim().toLowerCase();
+    if (cityPart && qualifier) {
+      return allCities.filter(
+        city =>
+          city.name.toLowerCase() === cityPart &&
+          (city.countryCode.toLowerCase() === qualifier ||
+            city.country.toLowerCase() === qualifier ||
+            city.tz.toLowerCase() === qualifier)
+      );
+    }
+  }
+
+  return allCities.filter(city => city.name.toLowerCase() === lower);
+}
+
+function addCityByName(nameRaw) {
   const name = (nameRaw || "").trim();
-  if (!name) return;
 
-  const city = allCitiesByNameLower[name.toLowerCase()];
-  if (!city) return;
+  if (!name) {
+    setAddCityError(
+      "Enter a city name, then choose Add city or press Enter."
+    );
+    return false;
+  }
 
-  const already = citiesInPoll.find(c => c.slug === city.slug);
-  if (already) return;
+  const matches = findCityMatches(name);
+  if (!matches.length) {
+    setAddCityError(
+      `No city matched "${name}". Choose a suggested city such as "Paris, FR".`
+    );
+    return false;
+  }
+  if (matches.length > 1) {
+    const choices = matches
+      .slice(0, 8)
+      .map(city => `${city.displayName} (${city.tz})`)
+      .join("; ");
+    const remainder =
+      matches.length > 8 ? ` plus ${matches.length - 8} more.` : ".";
+    setAddCityError(
+      `"${name}" matches ${matches.length} cities. Enter a more specific name: ${choices}${remainder}`
+    );
+    return false;
+  }
 
+  const city = matches[0];
+  if (citiesInPoll.some(selected => selected.slug === city.slug)) {
+    setAddCityError(
+      `"${city.displayName}" is already in the participant list.`
+    );
+    return false;
+  }
+
+  setAddCityError("");
   const clone = { ...city, people: 1 };
   citiesInPoll.push(clone);
   citiesInPoll.sort((a, b) => b.lon - a.lon);
@@ -536,6 +544,7 @@ function autoAddCityIfExactMatch(nameRaw) {
   renderCitiesTable();
   renderSuggestions();
   commitMeetingStateFromControls();
+  return true;
 }
 
 function removeCity(slug) {
@@ -993,25 +1002,11 @@ function buildMeetingModel(cities, settings, proposedInstantMs) {
 // 9. Card visibility
 
 function updateCardsVisibility() {
-  const hasCities       = citiesInPoll.length >= 1;
-  const hasEnoughCities = citiesInPoll.length >= 2;
-
-  const cardTimezones   = document.getElementById("cardTimezones");
-  const cardSuggestions = document.getElementById("cardSuggestions");
-  const cardMarkdown    = document.getElementById("cardMarkdown");
-  const cardMap         = document.getElementById("cardMap");
-
-  if (cardTimezones) {
-    cardTimezones.style.display = hasCities ? "block" : "none";
-  }
-  if (cardSuggestions) {
-    cardSuggestions.style.display = hasEnoughCities ? "block" : "none";
-  }
+  const hasEnoughActiveCities =
+    citiesInPoll.filter(city => Number(city.people) > 0).length >= 2;
+  const cardMarkdown = document.getElementById("cardMarkdown");
   if (cardMarkdown) {
-    cardMarkdown.style.display = hasEnoughCities ? "block" : "none";
-  }
-  if (cardMap) {
-    cardMap.style.display = hasEnoughCities ? "block" : "none";
+    cardMarkdown.style.display = hasEnoughActiveCities ? "block" : "none";
   }
 }
 
@@ -1281,7 +1276,7 @@ function renderSuggestionsNow() {
 
   if (citiesInPoll.length > 0 && activeCities.length === 0) {
     container.textContent =
-      "All participant counts are zero. Increase a participant count to see suggestions.";
+      "All participant counts are zero. Increase a participant count to see suggested times.";
     mdEl.value = "";
     updateCardsVisibility();
     renderMap();
@@ -1290,7 +1285,7 @@ function renderSuggestionsNow() {
 
   if (activeCities.length < 2) {
     container.textContent =
-      "Add at least two cities with at least one participant to see suggestions.";
+      "Add at least two cities with a participant count above zero to see suggested times.";
     mdEl.value = "";
     updateCardsVisibility();
     renderMap();
@@ -1319,7 +1314,7 @@ function renderSuggestionHtml(container, model) {
     html += `<h3>Option ${option.letter}${extra} (total weighted burden ${requireMeetingScoring().formatBurdenPoints(option.totalWeightedBurden)} points)</h3>`;
     html += `<div class="small">Start: ${formatUtcTimestamp(option.startMs)}; length ${model.lengthMinutes} minutes.</div>`;
     html += `<p class="small">${describeOptionTradeoffs(option)}</p>`;
-    html += `<table><thead><tr><th>City</th><th>Local date and time (offset)</th><th>People</th><th>Comment</th></tr></thead><tbody>`;
+    html += `<div class="table-scroll" tabindex="0" role="region" aria-label="Option ${option.letter} local times"><table><thead><tr><th>City</th><th>Local date and time (offset)</th><th>People</th><th>Comment</th></tr></thead><tbody>`;
 
     for (const entry of option.cities) {
       const badgeClass =
@@ -1355,7 +1350,7 @@ function renderSuggestionHtml(container, model) {
       </tr>`;
     }
 
-    html += "</tbody></table>";
+    html += "</tbody></table></div>";
   }
 
   container.innerHTML = html;
@@ -1757,13 +1752,19 @@ function initEvents() {
   if (addCityForm && cityInput) {
     addCityForm.addEventListener("submit", (e) => {
       e.preventDefault();
-      addCityByName(cityInput.value);
-      cityInput.value = "";
+      if (addCityByName(cityInput.value)) cityInput.value = "";
     });
 
-    cityInput.addEventListener("change", () => {
-      autoAddCityIfExactMatch(cityInput.value);
-      cityInput.value = "";
+    cityInput.addEventListener("input", () => {
+      setAddCityError("");
+    });
+
+    // Safari/WebKit doesn't implicitly submit this datalist-backed form on
+    // Enter. Chromium and Firefox already submit and clear the field before
+    // keyup, so this is a no-op there and handles the same explicit action.
+    cityInput.addEventListener("keyup", (event) => {
+      if (event.key !== "Enter" || event.isComposing || !cityInput.value) return;
+      if (addCityByName(cityInput.value)) cityInput.value = "";
     });
   }
 

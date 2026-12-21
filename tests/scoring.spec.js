@@ -82,7 +82,9 @@ test("a meeting spanning 17:00 labels only the minutes outside working hours", a
     .filter({ hasText: "organizer's chosen time" });
   await expect(organizer).toHaveCount(1);
 
-  const organizerTable = organizer.locator("xpath=following-sibling::table[1]");
+  const organizerTable = organizer.locator(
+    'xpath=following-sibling::div[contains(@class, "table-scroll")][1]//table',
+  );
   const ottawaRow = organizerTable.locator("tbody tr").filter({ hasText: "Ottawa" });
   await expect(ottawaRow).toContainText("30 min outside 09:00–17:00");
   await expect(ottawaRow).toContainText(

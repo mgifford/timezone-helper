@@ -14,10 +14,10 @@ ordinary pull requests targeting `main`, and manual dispatch:
   build checked for drift, HTML validation, local Markdown link check, Node
   unit tests, and city-data checks.
 - **Browser and accessibility tests:** `npm ci`, Playwright browser
-  installation, smoke tests, meeting-state/link tests, scoring tests, pinned
-  time-zone rule tests, and axe scans. The job uploads the HTML report, JSON
-  results, traces, screenshots, videos, and attached axe artifacts for 14 days
-  even when a test fails.
+  installation, smoke tests, participant-entry tests, meeting-state/link tests,
+  scoring tests, pinned time-zone rule tests, and axe scans. The job uploads
+  the HTML report, JSON results, traces, screenshots, videos, and attached axe
+  artifacts for 14 days even when a test fails.
 - **Security checks:** tracked source checks for secret patterns, unsafe
   JavaScript warnings, tracking domains, external-link attributes, and
   mixed-content warnings.
@@ -53,6 +53,7 @@ Individual commands:
 | `npm run test:unit` | Pure helper behavior via Node's test runner |
 | `npm run test:data` | Dataset counts, fields, coordinates, identifiers, stable labels/slugs, and known-defect inventory |
 | `npm run test:e2e` | Initial state, explicit city entry, populated suggestions and Markdown, and local assets |
+| `npm run test:participants` | Meeting-first DOM order, explicit add and keyboard flow, ambiguous/invalid city names, 320px reflow, and removal focus |
 | `npm run test:state` | Versioned link round-trips across browser timezones, legacy defaults, zero counts, state precedence, optional/corrupt/denied storage, copy status, focus, and history navigation |
 | `npm run test:scoring` | Full-day quarter-hour candidate coverage, DST handling, burden explanations, disadvantaged-city text, and proposed-time deduplication |
 | `npm run test:timezone` | Pinned 2026f fixtures in each browser, stale-`Intl` isolation, range errors, gap/fold resolution, reference-zone dates, and local date/offset output |
@@ -101,16 +102,17 @@ The suite is a starting baseline, not a finished audit:
 
 - The accessibility scans use one browser engine at a time and do not simulate
   assistive technology speech or a complete keyboard journey.
-- The mobile baseline covers the initial page at 375×667; populated-result
-  reflow is a known defect tracked in issue #17.
+- The mobile axe baseline covers the initial page at 375×667; the participant
+  suite adds 320px reflow checks for initial and populated states. Full zoom
+  and assistive-technology coverage remain part of issue #17.
 - Axe checks a subset of WCAG and does not decide every requirement.
 - Wall-time, date resolution, full-day search, and interval scoring are covered
   by the meeting-time and scoring tests. Work-hour policy configuration and
   recurring-call rotation remain future enhancements.
 - The time-zone rule fixtures cover the documented 1970–2100 interval; an
   out-of-range or missing rule source is an error until new data is generated.
-- The smoke test characterizes the current city-entry flow, including the
-  known blur behavior. Issues #4/#17 will replace that flow and its smoke path.
+- City entry is covered by the explicit-add participant suite; the remaining
+  broader interaction/accessibility work stays with issue #17.
 
 [docs/KNOWN_DEFECTS.md](../docs/KNOWN_DEFECTS.md) lists the known failures by
 tracking issue. [tests/fixtures/known-defects.json](../tests/fixtures/known-defects.json)

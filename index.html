@@ -32,18 +32,17 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <button id="themeToggle" type="button" aria-label="Toggle dark mode">
-    <span id="themeIcon">🌙</span>
-  </button>
   <div class="header-container">
     <img src="./img/timezone-logo.svg" alt="" class="logo">
     <h1>Global Meeting Time Helper</h1>
+    <button id="themeToggle" type="button" aria-label="Toggle dark mode">
+      <span id="themeIcon">🌙</span>
+    </button>
   </div>
   <p class="small">
-    Add cities below, then choose an optional date/time and meeting length.
-    Cities are sorted east to west by longitude. Your setup is encoded in a
-    shareable meeting link as you make changes; saving it in this browser is
-    optional.
+    Set the meeting details, add participant cities, compare suggested times,
+    then share the options. Your setup is encoded in a shareable meeting link
+    as you make changes; saving it in this browser is optional.
   </p>
 
   <div
@@ -54,38 +53,9 @@
   style="display:none;"
 ></div>
 
-  <div class="card">
-    <h2>1. Add cities</h2>
-    <p class="small">
-      Start typing a city name (for example, <code>Toronto, CA</code>) and select it from the suggestions, then click <strong>Add city</strong>.
-      Each city is listed with its country code to help distinguish cities that share a name (e.g. Birmingham, GB vs Birmingham, US).
-    </p>
-
-    <form id="addCityForm" class="flex" autocomplete="off">
-      <div>
-        <label>
-          City<br>
-          <input type="text" id="cityInput" list="cityDatalist" placeholder="Toronto, CA">
-        </label>
-        <datalist id="cityDatalist">
-          <!-- Filled by JS -->
-        </datalist>
-      </div>
-      <div style="align-self:flex-end;">
-        <button type="submit">Add city</button>
-      </div>
-    </form>
-    <p
-  id="addCityError"
-  class="error"
-  role="alert"
-  aria-live="assertive"
-  style="display:none;"
-></p>
-  </div>
-
-  <div class="card">
-  <h2>2. Meeting parameters</h2>
+  <main>
+  <section class="card" id="cardMeeting" aria-labelledby="meetingHeading">
+  <h2 id="meetingHeading">1. Meeting details</h2>
   <div class="flex">
     <div>
       <label for="referenceZoneInput">Reference timezone</label><br>
@@ -145,42 +115,57 @@
   <p id="timeZoneRulesInfo" class="small muted" style="margin-top:0.4rem;">
     Time zone rules are loading.
   </p>
-  <h3>Share or save this setup</h3>
-  <div class="flex">
-    <div>
-      <button id="copyMeetingLinkBtn" type="button">Copy meeting link</button>
-    </div>
-    <div>
-      <button id="clearSavedStateBtn" type="button">Clear saved settings</button>
-    </div>
-  </div>
-  <div style="margin-top:0.5rem;">
-    <input
-      type="checkbox"
-      id="rememberState"
-      aria-describedby="rememberHelp"
-    >
-    <label for="rememberState">Remember this setup in this browser</label>
-    <div id="rememberHelp" class="small">
-      Optional. When on, this meeting setup is stored in this browser
-      (<code>localStorage</code>) on this device. It is never sent anywhere,
-      and turning it off or clearing saved settings removes it.
-    </div>
-  </div>
-  <p id="stateStatus" class="small" role="status"></p>
   <p class="small muted">
     Times are informational. Verify critical dates, especially around clock changes.
   </p>
-</div>
+</section>
 
-<div class="card" id="cardTimezones">
-  <h2>3. Participant cities</h2>
-  <p class="small">
-    Each row is a selected <strong>city</strong> with its participant count.
-    Cities that share a time zone remain separate rows. Use the + / − buttons
-    to adjust headcount, or remove a row entirely.
+<section class="card" id="cardParticipants" aria-labelledby="participantsHeading">
+  <h2 id="participantsHeading">2. Participants</h2>
+  <p id="participantHelp" class="small">
+    Search for a city, then choose <strong>Add city</strong> or press Enter.
+    Selecting a suggestion or leaving the field does not add it. Include the
+    country code when a name is shared, for example
+    <code>Barcelona, ES</code>; each selected city stays a separate row even
+    if it shares a time zone with another.
   </p>
-  <div class="table-scroll">
+
+  <form id="addCityForm" class="flex" autocomplete="off">
+    <div>
+      <label for="cityInput">City</label><br>
+      <input
+        type="text"
+        id="cityInput"
+        list="cityDatalist"
+        placeholder="Toronto, CA"
+        aria-describedby="participantHelp addCityError"
+      >
+      <datalist id="cityDatalist">
+        <!-- Filled by JS -->
+      </datalist>
+    </div>
+    <div style="align-self:flex-end;">
+      <button type="submit">Add city</button>
+    </div>
+  </form>
+  <p
+    id="addCityError"
+    class="error"
+    role="alert"
+    aria-live="assertive"
+    style="display:none;"
+  ></p>
+
+  <p class="small">
+    Use + and − to change a city's participant count, including to zero
+    (zero is excluded from scoring and the map), or remove the row. Cities are
+    shown roughly east to west by longitude.
+  </p>
+  <section
+    class="table-scroll"
+    aria-label="Participant cities table"
+    tabindex="0"
+  >
     <table id="citiesTable">
       <thead>
         <tr>
@@ -196,11 +181,11 @@
         <!-- Filled by JS -->
       </tbody>
     </table>
-  </div>
-</div>
+  </section>
+</section>
 
-<div class="card" id="cardSuggestions">
-  <h2 id="suggestionsHeading">4. Suggested meeting times</h2>
+<section class="card" id="cardSuggestions" aria-labelledby="suggestionsHeading">
+  <h2 id="suggestionsHeading">3. Suggested meeting times</h2>
   <div
     id="suggestionsContainer"
     class="small"
@@ -208,15 +193,43 @@
     aria-live="polite"
     aria-labelledby="suggestionsHeading"
   >
-    Add at least one city to see suggestions.
+    Add at least two cities with a participant count above zero to see suggested times.
   </div>
-</div>
+</section>
 
-  <div class="card" id="cardMarkdown">
-    <h2>5. GitHub issue Markdown</h2>
-    <label for="markdownOutput">
-      Vote in GitHub
-    </label>
+<section class="card" id="cardShare" aria-labelledby="shareHeading">
+  <h2 id="shareHeading">4. Share options</h2>
+  <p class="small">
+    Copy the complete meeting link for this setup, or copy Markdown for a
+    GitHub issue. Saving in this browser is optional.
+  </p>
+  <div class="flex">
+    <div>
+      <button id="copyMeetingLinkBtn" type="button">Copy meeting link</button>
+    </div>
+    <div>
+      <button id="clearSavedStateBtn" type="button">Clear saved settings</button>
+    </div>
+  </div>
+  <p id="stateStatus" class="small" role="status"></p>
+
+  <div style="margin-top:0.5rem;">
+    <input
+      type="checkbox"
+      id="rememberState"
+      aria-describedby="rememberHelp"
+    >
+    <label for="rememberState">Remember this setup in this browser</label>
+    <div id="rememberHelp" class="small">
+      Optional. When on, this meeting setup is stored in this browser
+      (<code>localStorage</code>) on this device. It is never sent anywhere,
+      and turning it off or clearing saved settings removes it.
+    </div>
+  </div>
+
+  <div id="cardMarkdown" style="display:none">
+    <h3>GitHub issue Markdown</h3>
+    <label for="markdownOutput">Meeting poll for a GitHub issue</label>
     <textarea id="markdownOutput" readonly></textarea>
     <div style="margin-top:0.5rem;">
       <button id="copyMarkdownBtn" type="button">Copy Markdown</button>
@@ -225,30 +238,30 @@
     <p class="small">
       Paste this into a GitHub issue and use reactions as votes.
     </p>
-
   </div>
 
-
-<div class="card" id="cardMap" style="display:none">
-  <h2>6. Participants map</h2>
-  <p class="small">
-    Approximate locations based on city time zones.
-  </p>
-  <div class="map-wrapper">
-    <img
-      src="img/world-map-timezone.svg"
-      alt="World map with time zones"
-      class="world-map-image"
-    >
-    <svg
-      id="participantsMap"
-      class="world-map-overlay"
-      aria-hidden="false"
-      role="img"
-      aria-label="Map showing participant locations by timezone"
-    ></svg>
+  <div id="cardMap" style="display:none">
+    <h3 id="participantsMapHeading">Participants map (optional)</h3>
+    <p class="small">
+      Approximate locations based on city time zones.
+    </p>
+    <div class="map-wrapper">
+      <img
+        src="img/world-map-timezone.svg"
+        alt="World map with time zones"
+        class="world-map-image"
+      >
+      <svg
+        id="participantsMap"
+        class="world-map-overlay"
+        aria-hidden="false"
+        role="img"
+        aria-label="Map showing participant locations by timezone"
+      ></svg>
+    </div>
   </div>
-</div>
+</section>
+</main>
 
 <footer>
   <p class="small muted">

@@ -25,8 +25,7 @@ export async function openApp(page, { url = APP_URL, time = TEST_TIME } = {}) {
 
 export async function addCity(page, label) {
   await page.locator("#cityInput").fill(label);
-  // Characterizes the current commit-on-blur entry path; issue #4 will replace it.
-  await page.locator("#cityInput").press("Tab");
+  await page.locator("#addCityForm button[type='submit']").click();
 }
 
 export async function setMeetingParameters(page, { date, time, length } = {}) {

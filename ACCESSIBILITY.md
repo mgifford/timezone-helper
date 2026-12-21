@@ -38,16 +38,12 @@ principally in [issue #17](https://github.com/mgifford/timezone-helper/issues/17
 and the other issues linked from the [roadmap](https://github.com/mgifford/timezone-helper/issues/11).
 Notable gaps include:
 
-- city-entry errors are not programmatically associated with the city field,
-  and invalid input can be cleared;
-- repeated plus, minus, and Remove buttons do not name their city;
-- count and removal actions can move keyboard focus to the document body;
 - the suggestions container is an atomic live region containing whole tables;
-- at 320 CSS pixels, a fixed theme control overlaps the heading and populated
-  result tables cause page-level horizontal scrolling;
-- there is no main landmark; generated tables lack captions and row headers;
+- generated result tables lack captions and row headers;
 - dark-mode native date/time icons and the light-mode input border do not meet
-  non-text contrast; and
+  non-text contrast;
+- explicit theme preference states, forced colors, reduced motion, and
+  contrast preferences still need review in issue #17; and
 - some error messages and the reference-timezone selector still need review
   in the broader error-association and form pass in issue #17.
 
@@ -65,6 +61,7 @@ The committed checks are a regression baseline, not a compliance score:
 | Unit tests | `npm run test:unit` | Helper functions, pinned-rule fixtures, wall-time/date edge cases, and interval-scoring fixtures; not a complete scheduling test |
 | Data tests | `npm run test:data` | Dataset metadata, fields, coordinates, aliases, labels/slugs, and defect inventory |
 | Browser smoke | `npm run test:e2e` | Initial state, explicit city entry, populated results, Markdown, and local assets at `/` and `/timezone-helper/` |
+| Participant entry | `npm run test:participants` | Meeting-first DOM order, explicit add and keyboard flow, ambiguous/invalid names, 320px reflow, and removal focus |
 | Meeting state and links | `npm run test:state` | Link round-trips across browser timezones, legacy defaults, zero counts, storage precedence and errors, copy status, focus, and history |
 | Meeting scoring | `npm run test:scoring` | Full-day candidate coverage, DST slots, burden/affected-count explanations, disadvantaged-city text, and proposed-time deduplication |
 | Time-zone rules and meeting dates | `npm run test:timezone` | Pinned 2026f fixtures, stale-`Intl` isolation, range errors, missing rules, gap/fold resolution, reference-zone dates, and local-date/offset output |
