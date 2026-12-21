@@ -51,9 +51,12 @@ The app normalises this to an internal structure:
 - `name`: city name (`"Ottawa"`)
 - `country`: country code or name (`"CA"`)
 - `tz`: IANA time zone (`"America/Toronto"`)
+- `identifiers`: IANA aliases that resolve to this primary zone
 - `lat`, `lon`: approximate coordinates
-- `observesDst`: `true`/`false`
 - `people`: integer, default 1
+
+The source file's `observesDst` field is retained as metadata but is not used
+to decide runtime offsets or DST state.
 
 Cities with the same `tz` are effectively part of the same time-zone “bucket”. The UI still shows a city name, but the scoring is per time zone.
 
@@ -123,7 +126,7 @@ For each row:
 - **Timezone** (e.g. `America/Toronto`)
 - **Example city** (e.g. `Ottawa`)
 - **Country**
-- **DST**: “Yes” or “No”
+- **DST now**: “Yes” or “No”, derived from the bundled rules at the current instant
 - **People**:
   - `−` / `+` buttons to decrease/increase.
   - The weight is reflected in the URL (`slug:7` for a city with 7 people).
@@ -154,11 +157,9 @@ If all participants share the same timezone, the suggestion logic still runs, bu
   - Simple select or number input.
   - Used to compute end times and scoring.
 
-The app uses `Intl.DateTimeFormat` with a `timeZone` per city. Offsets therefore
-depend on the browser’s time-zone data; stale or inconsistent runtime data and
-wall-clock edge cases are tracked in
-[issue #13](https://github.com/mgifford/timezone-helper/issues/13) and
-[issue #14](https://github.com/mgifford/timezone-helper/issues/14).
+The app uses locally bundled IANA 2026f transitions for offsets and DST state;
+it does not trust the browser's time-zone offset data. Wall-clock edge cases
+remain tracked in [issue #14](https://github.com/mgifford/timezone-helper/issues/14).
 
 ### 4. Suggested meeting times
 
@@ -198,21 +199,22 @@ Per city, you see:
 
 ---
 
-## Daylight-saving handling
+## Time-zone rules and daylight saving
 
-The app no longer hard-codes separate European and North American transition
-rules. It uses the browser’s `Intl.DateTimeFormat` data for every city, inspects
-the selected year for offset changes, and uses the city’s `observesDst` flag
-when deciding whether to show a reminder. The Markdown export and the
-suggestion table show the detected transition dates and may show either
-`Upcoming daylight savings change within about a month.` or
-`This is in the first week after a daylight savings change.`
+Offsets and DST states come from transitions compiled from the pinned IANA
+2026f release and shipped with the static app. The rules cover 1970–2100 UTC
+and include IANA aliases. Each city row shows its offset and DST state from
+those rules; the Markdown export and suggestion table use actual transition
+instants for clock-change labels.
 
-These messages are informational only. The current detection does not safely
-handle time-zone rule changes or nonexistent and repeated wall-clock times. See
-[issue #13](https://github.com/mgifford/timezone-helper/issues/13) and
-[issue #14](https://github.com/mgifford/timezone-helper/issues/14) before
-relying on the output near a transition.
+The rules, checksums, supported interval, generator, and size are documented in
+[docs/TIMEZONE_RULES.md](docs/TIMEZONE_RULES.md). The app shows the rule
+version on the page, and an unavailable or out-of-range rule source produces an
+error instead of falling back to unverified browser data.
+
+These outputs are informational. Ambiguous/nonexistent wall-clock handling and
+the reference-date semantics still need the fixes in
+[issue #14](https://github.com/mgifford/timezone-helper/issues/14).
 
 ---
 
@@ -224,8 +226,8 @@ Click “Copy Markdown” and paste into a GitHub issue comment. You will get so
 We are trying to schedule a call. Here are the proposed options:
 
 1. **Option A**: 2026-07-15 14:00 UTC (60 minutes)
-   - Paris: 16:00-17:00 (4:00-5:00pm) - Observes DST (2026-03-29 & 2026-10-25)
-   - Ottawa: 10:00-11:00 (10:00-11:00am) - Observes DST (2026-03-08 & 2026-11-01)
+   - Paris: 16:00-17:00 (4:00-5:00pm) - Clock changes: 2026-03-29 & 2026-10-25
+   - Ottawa: 10:00-11:00 (10:00-11:00am) - Clock changes: 2026-03-08 & 2026-11-01
 
 2. **Option B (organizer's chosen time)**: 2026-07-15 20:00 UTC (60 minutes)
    - ...
@@ -287,13 +289,16 @@ npm run check:docs
 npm run test:unit
 npm run test:data
 npm run test:e2e
+npm run test:timezone
 npm run test:accessibility
 ```
 
 The smoke suite covers initialization, explicit city entry, populated options,
-Markdown output, and local asset responses. The accessibility suite records
-axe results and browser/dependency versions and scans initial, populated,
-light, dark, and mobile-viewport states. See
+Markdown output, and local asset responses. The time-zone rule suite checks the
+independent 2026f fixture matrix, a simulated stale-`Intl` environment, an
+out-of-range date, and missing rule data. The accessibility suite records axe
+results and browser/dependency versions and scans initial, populated, light,
+dark, and mobile-viewport states. See
 [.github/QUALITY_CHECKS.md](.github/QUALITY_CHECKS.md) and
 [docs/KNOWN_DEFECTS.md](docs/KNOWN_DEFECTS.md) for scope and current gaps;
 [docs/BASELINE.md](docs/BASELINE.md) records the Phase 0 environment,
@@ -354,9 +359,13 @@ Earlier ideas retained for context:
 Run these steps periodically (suggested: every 6 months or after major DST news):
 
 1. Check https://www.iana.org/time-zones for a new tzdb release.
-2. Follow the steps in `data/PROVENANCE.md` to regenerate `timezones-complete.json`.
-3. Update `data/metadata.json` (`tzdbVersion`, `generatedAt`, `entryCount`).
-4. Verify the app loads correctly in a browser and DST warnings fire as expected.
+2. Update the pinned release/checksums and run `npm run tz:build` as described
+   in [docs/TIMEZONE_RULES.md](docs/TIMEZONE_RULES.md), then refresh its
+   independent fixtures.
+3. Update `data/metadata.json` and the generated metadata; see
+   [data/PROVENANCE.md](data/PROVENANCE.md) before changing the city file.
+4. Verify loaded rules, transition labels, and the unavailable/out-of-range
+   error paths in a browser.
 5. Run `npm run quality:all` to confirm no regressions.
 
 ## License

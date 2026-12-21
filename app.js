@@ -2,6 +2,7 @@
 const CITIES_URL = "data/timezones-complete.json";
 const STORAGE_KEY = "global-meeting-helper-v1";
 const THEME_STORAGE_KEY = "global-meeting-helper-theme";
+let timeZoneRules = null;
 
 // In-memory state
 let allCities = [];              // all cities from JSON
@@ -9,7 +10,15 @@ let allCitiesByNameLower = {};   // name.toLowerCase() -> city object
 let citiesInPoll = [];           // selected cities (time zones / cities)
 
 // User timezone
-const USER_TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+function detectUserTimezone() {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  } catch {
+    return "UTC";
+  }
+}
+
+const USER_TZ = detectUserTimezone();
 
 // Theme management
 function initTheme() {
@@ -53,18 +62,44 @@ function pad2(n) {
   return n.toString().padStart(2, "0");
 }
 
+function requireTimeZoneRules() {
+  if (!timeZoneRules) {
+    throw new Error("Time-zone rules are not loaded.");
+  }
+  return timeZoneRules;
+}
+
+function formatOffsetLabel(offsetSeconds) {
+  const sign = offsetSeconds < 0 ? "−" : "+";
+  const absolute = Math.abs(offsetSeconds);
+  const hours = Math.floor(absolute / 3600);
+  const minutes = Math.floor((absolute % 3600) / 60);
+  const seconds = absolute % 60;
+
+  return `UTC${sign}${pad2(hours)}:${pad2(minutes)}${seconds ? `:${pad2(seconds)}` : ""}`;
+}
+
 function findCityForTimeZone(tz) {
   if (!tz) return null;
 
-  // Exact match first
+  // Exact primary-zone match first.
   let matches = allCities.filter(c => c.tz === tz);
   if (matches.length) {
     return matches[0];
   }
 
-  // Fallback: case-insensitive match
+  // The browser may return a canonical alias (for example Asia/Calcutta).
+  matches = allCities.filter(c => c.identifiers.includes(tz));
+  if (matches.length) {
+    return matches[0];
+  }
+
+  // Fallback: case-insensitive match against primary zones and aliases.
   const lower = tz.toLowerCase();
-  matches = allCities.filter(c => c.tz.toLowerCase() === lower);
+  matches = allCities.filter(
+    c => c.tz.toLowerCase() === lower ||
+      c.identifiers.some(identifier => identifier.toLowerCase() === lower)
+  );
   if (matches.length) {
     return matches[0];
   }
@@ -77,12 +112,12 @@ function findCityForTimeZone(tz) {
  * Returns the city that was added (clone) or null if nothing was added.
  */
 function ensureOrganizerCityPresent() {
-  // Already present?
-  const has = citiesInPoll.some(c => c.tz === USER_TZ);
-  if (has) return null;
-
   const base = findCityForTimeZone(USER_TZ);
   if (!base) return null;
+
+  // Already represented, including when the browser reports a zone alias.
+  const has = citiesInPoll.some(c => c.tz === base.tz);
+  if (has) return null;
 
   const clone = { ...base, people: 1 };
   citiesInPoll.push(clone);
@@ -141,25 +176,37 @@ function slugifyCity(name, countryCode) {
 // Timezone label helper
 function getUserTimezoneOffsetLabel() {
   try {
-    const now = new Date();
-    const dtf = new Intl.DateTimeFormat("en-US", {
-      timeZone: USER_TZ,
-      timeZoneName: "shortOffset",
-      hour: "2-digit",
-      minute: "2-digit"
-    });
-    const parts = dtf.formatToParts(now);
-    const tzPart = parts.find(p => p.type === "timeZoneName");
-    if (!tzPart) return "UTC";
-    // Example values: "GMT-5", "UTC+1"
-    return tzPart.value.replace("GMT", "UTC");
+    return formatOffsetLabel(
+      requireTimeZoneRules().offsetAt(Date.now(), USER_TZ)
+    );
   } catch (e) {
-    return "UTC";
+    console.error(`No bundled time-zone rules for detected timezone ${USER_TZ}:`, e);
+    return null;
   }
 }
 
 function initUserTimezoneInfo() {
   const offsetLabel = getUserTimezoneOffsetLabel();
+  const rules = requireTimeZoneRules();
+  const metadata = rules.getRuleMetadata();
+  const fromYear = metadata.supportedFrom.slice(0, 4);
+  const toYear = String(Number(metadata.supportedTo.slice(0, 4)) - 1);
+
+  const rulesInfo = document.getElementById("timeZoneRulesInfo");
+  if (rulesInfo) {
+    rulesInfo.textContent = `Time zone rules: IANA ${metadata.release}; supported ${fromYear}–${toYear} (UTC).`;
+  }
+
+  if (!offsetLabel) {
+    showError(
+      `This browser reports timezone "${USER_TZ}", which is not in the bundled IANA ${metadata.release} rules. Uncheck "My timezone" or use a city from the supported list.`
+    );
+    const timeLabel = document.querySelector("label[for='timeInput']");
+    if (timeLabel) {
+      timeLabel.textContent = `Time (${USER_TZ}, rules unavailable, optional)`;
+    }
+    return;
+  }
 
   // Optional visible info
   const infoEl = document.getElementById("userTimezoneInfo");
@@ -191,9 +238,9 @@ async function loadCitiesJson() {
       const countryCode = entry.countryCode || "";
       const country = countryCode || entry.country || "";
       const tz = entry.tz || entry.timezone || "";
-      const observesDst = typeof entry.observesDst === "boolean"
-        ? entry.observesDst
-        : String(entry.observesDst || "").toLowerCase() === "yes";
+      const identifiers = Array.isArray(entry.identifiers)
+        ? entry.identifiers.map(String)
+        : [String(tz)];
 
       const lat = typeof entry.lat === "number" ? entry.lat : 0;
       const lon = typeof entry.lon === "number" ? entry.lon : 0;
@@ -206,9 +253,9 @@ async function loadCitiesJson() {
         displayName,
         country: String(country),
         tz: String(tz),
+        identifiers,
         lat,
         lon,
-        observesDst,
         people: 1
       };
     });
@@ -441,31 +488,24 @@ function addMinutes(date, minutes) {
 }
 
 function localTimeParts(dateUtc, timeZone) {
-  const fmt = new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false
-  });
-  const parts = fmt.formatToParts(dateUtc);
-  const obj = {};
-  for (const p of parts) {
-    if (p.type !== "literal") {
-      obj[p.type] = p.value;
-    }
-  }
+  const parts = requireTimeZoneRules().localPartsAt(
+    dateUtc.getTime(),
+    timeZone
+  );
+
   return {
-    year: parseInt(obj.year, 10),
-    month: parseInt(obj.month, 10),
-    day: parseInt(obj.day, 10),
-    hour: parseInt(obj.hour, 10),
-    minute: parseInt(obj.minute, 10),
-    second: parseInt(obj.second, 10)
+    year: parts.year,
+    month: parts.month,
+    day: parts.day,
+    hour: parts.hour,
+    minute: parts.minute,
+    second: parts.second
   };
+}
+
+function formatLocalDate(city, dateUtc) {
+  const local = localTimeParts(dateUtc, city.tz);
+  return `${local.year}-${pad2(local.month)}-${pad2(local.day)}`;
 }
 
 // Format for tables: 24-hour range with “different day” marker
@@ -562,37 +602,10 @@ function scoreSlot(cities, startUtc, meetingMinutes) {
 
 function getTimeZoneOffsetForDate(dateUtc, timeZone) {
   // Returns offsetMinutes such that: local = UTC + offsetMinutes
-  const fmt = new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false
-  });
-
-  const parts = fmt.formatToParts(dateUtc);
-  const obj = {};
-  for (const p of parts) {
-    if (p.type !== "literal") {
-      obj[p.type] = p.value;
-    }
-  }
-
-  const localMillis = Date.UTC(
-    parseInt(obj.year, 10),
-    parseInt(obj.month, 10) - 1,
-    parseInt(obj.day, 10),
-    parseInt(obj.hour, 10),
-    parseInt(obj.minute, 10),
-    parseInt(obj.second, 10)
-  );
-
-  const utcMillis = dateUtc.getTime();
-  const offsetMinutes = (localMillis - utcMillis) / (60 * 1000);
-  return offsetMinutes; // local = UTC + offsetMinutes
+  return requireTimeZoneRules().offsetAt(
+    dateUtc.getTime(),
+    timeZone
+  ) / 60;
 }
 
 function userLocalTimeToUtc(dateInfo, timeInfo) {
@@ -622,51 +635,7 @@ function userLocalTimeToUtc(dateInfo, timeInfo) {
 }
 
 
-// 8. DST helpers – using Intl.DateTimeFormat for all IANA zones
-
-/**
- * Returns the UTC offset in minutes for a timezone at a given UTC date.
- * Positive means the local clock is ahead of UTC (e.g. UTC+5 → 300).
- */
-function getUtcOffsetAtDate(tz, date) {
-  const local = localTimeParts(date, tz);
-  const localMs = Date.UTC(
-    local.year, local.month - 1, local.day,
-    local.hour, local.minute, local.second
-  );
-  return Math.round((localMs - date.getTime()) / 60000);
-}
-
-/**
- * Finds DST transition dates within a calendar year by checking each month
- * boundary for a UTC offset change, then binary-searching within that month.
- * Returns an array of 0, 1 or 2 Date objects.
- */
-function findDstTransitionsInYear(tz, year) {
-  const transitions = [];
-  const msPerDay = 86400000;
-
-  for (let month = 0; month < 12; month++) {
-    const monthStart = new Date(Date.UTC(year, month, 1));
-    const nextMonthStart = new Date(Date.UTC(year, month + 1, 1));
-    if (getUtcOffsetAtDate(tz, monthStart) !== getUtcOffsetAtDate(tz, nextMonthStart)) {
-      // Binary-search for the transition day within this month
-      let lo = monthStart.getTime();
-      let hi = nextMonthStart.getTime();
-      const loOffset = getUtcOffsetAtDate(tz, monthStart);
-      while (hi - lo > msPerDay) {
-        const mid = lo + Math.floor((hi - lo) / 2);
-        if (getUtcOffsetAtDate(tz, new Date(mid)) === loOffset) {
-          lo = mid;
-        } else {
-          hi = mid;
-        }
-      }
-      transitions.push(new Date(hi));
-    }
-  }
-  return transitions;
-}
+// 8. DST helpers – using the pinned local time-zone rules
 
 /**
  * For a DST-observing timezone and a reference date, returns:
@@ -680,30 +649,47 @@ function findDstTransitionsInYear(tz, year) {
  * Works for all IANA zones, not just Europe/* and America/*.
  */
 function getDstStatus(city, referenceDateUtc) {
-  if (!city.observesDst) return null;
-
-  // Confirm dynamically that this zone actually shifts offset across the year
+  const rules = requireTimeZoneRules();
   const year = referenceDateUtc.getUTCFullYear();
-  const jan = new Date(Date.UTC(year, 0, 15));
-  const jul = new Date(Date.UTC(year, 6, 15));
-  if (getUtcOffsetAtDate(city.tz, jan) === getUtcOffsetAtDate(city.tz, jul)) {
-    return null; // no DST shift this year
+  const yearStartMs = Date.UTC(year, 0, 1);
+  const yearEndMs = Date.UTC(year + 1, 0, 1);
+  const transitions = rules.transitionsBetween(city.tz, yearStartMs, yearEndMs);
+  const dstObserved =
+    rules.isDstAt(yearStartMs, city.tz) || transitions.some(transition => transition.isDst);
+
+  if (!dstObserved) {
+    return null;
   }
 
-  const transitions = findDstTransitionsInYear(city.tz, year);
+  // A DST-state change without an offset change is not a clock change.
+  // Keep the clock-change warning tied to transitions that actually move it.
+  const clockChanges = [];
+  let previousOffset = rules.offsetAt(yearStartMs, city.tz);
+  for (const transition of transitions) {
+    if (transition.offsetSeconds !== previousOffset) {
+      clockChanges.push(transition);
+    }
+    previousOffset = transition.offsetSeconds;
+  }
+
   const msPerDay = 86400000;
   const refMs = referenceDateUtc.getTime();
 
   let upcoming = false;
   let firstWeekAfter = false;
 
-  for (const t of transitions) {
-    const diff = (t.getTime() - refMs) / msPerDay;
+  for (const t of clockChanges) {
+    const diff = (t.instantMs - refMs) / msPerDay;
     if (diff >= 0 && diff <= 30) upcoming = true;
     if (diff < 0 && diff >= -7) firstWeekAfter = true;
   }
 
-  return { observes: true, upcoming, firstWeekAfter, transitionDates: transitions };
+  return {
+    observes: true,
+    upcoming,
+    firstWeekAfter,
+    transitionDates: clockChanges.map(t => new Date(t.instantMs))
+  };
 }
 
 
@@ -803,11 +789,9 @@ function renderCitiesTable() {
 
     // Time zone (primary) with current UTC offset
     const tdTz = document.createElement("td");
-    const offsetMins = getUtcOffsetAtDate(city.tz, new Date());
-    const sign = offsetMins >= 0 ? "+" : "−";
-    const absH = Math.floor(Math.abs(offsetMins) / 60);
-    const absM = Math.abs(offsetMins) % 60;
-    const offsetLabel = `UTC${sign}${pad2(absH)}${absM ? ":" + pad2(absM) : ""}`;
+    const rules = requireTimeZoneRules();
+    const referenceInstant = Date.now();
+    const offsetLabel = formatOffsetLabel(rules.offsetAt(referenceInstant, city.tz));
     tdTz.textContent = `${city.tz} (${offsetLabel})`;
     tr.appendChild(tdTz);
 
@@ -823,7 +807,7 @@ function renderCitiesTable() {
 
     // DST info
     const tdDst = document.createElement("td");
-    tdDst.textContent = city.observesDst ? "Yes" : "No";
+    tdDst.textContent = rules.isDstAt(referenceInstant, city.tz) ? "Yes" : "No";
     tr.appendChild(tdDst);
 
     // People with +/- buttons
@@ -886,6 +870,22 @@ function renderCitiesTable() {
 // 11. Suggestions + Markdown
 
 function renderSuggestions() {
+  try {
+    renderSuggestionsNow();
+  } catch (error) {
+    if (timeZoneRules && error instanceof timeZoneRules.TimezoneRuleError) {
+      const container = document.getElementById("suggestionsContainer");
+      const markdownOutput = document.getElementById("markdownOutput");
+      if (container) container.textContent = error.message;
+      if (markdownOutput) markdownOutput.value = "";
+      showError(error.message);
+      return;
+    }
+    throw error;
+  }
+}
+
+function renderSuggestionsNow() {
   const container = document.getElementById("suggestionsContainer");
   const mdEl = document.getElementById("markdownOutput");
   if (!container || !mdEl) return;
@@ -975,9 +975,9 @@ function renderSuggestions() {
       let extraNote = "";
       if (dst && dst.observes) {
         if (dst.firstWeekAfter) {
-          extraNote = " <strong>This is in the first week after a daylight savings change.</strong>";
+          extraNote = " <strong>This is in the first week after a daylight-saving change.</strong>";
         } else if (dst.upcoming) {
-          extraNote = " Upcoming daylight savings change within about a month.";
+          extraNote = " Upcoming daylight-saving change within about a month.";
         }
       }
 
@@ -994,6 +994,7 @@ function renderSuggestions() {
 
   container.innerHTML = html;
   generateMarkdown(slots, lengthMinutes, referenceDateUtc);
+  clearError();
   renderMap();
 }
 
@@ -1041,17 +1042,17 @@ function generateMarkdown(slots, lengthMinutes, referenceDateUtc) {
       if (dst && dst.observes) {
         if (dst.transitionDates && dst.transitionDates.length) {
           const dateStr = dst.transitionDates
-            .map(d => `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`)
+            .map(d => formatLocalDate(city, d))
             .join(" & ");
-          line += ` - Observes DST (${dateStr})`;
+          line += ` - Clock changes: ${dateStr}`;
         } else {
-          line += " - Observes DST";
+          line += " - Daylight saving time is in effect this year";
         }
 
         if (dst.firstWeekAfter) {
-          line += " **This is in the first week after a daylight savings change.**";
+          line += " **This is in the first week after a daylight-saving change.**";
         } else if (dst.upcoming) {
-          line += " _(Upcoming daylight savings change within about a month.)_";
+          line += " _(Upcoming daylight-saving change within about a month.)_";
         }
       }
 
@@ -1330,7 +1331,17 @@ function renderMap() {
 async function init() {
   // Initialize theme first to avoid flash
   initTheme();
-  
+
+  try {
+    timeZoneRules = await import("./src/timezone-rules.js");
+  } catch (error) {
+    console.error("Could not load time-zone rules:", error);
+    showError(
+      "Time-zone rules could not be loaded. Check that this page is served over HTTP and both src/timezone-rules.js and its data file are available."
+    );
+    return;
+  }
+
   await loadCitiesJson();
   initEvents();
   

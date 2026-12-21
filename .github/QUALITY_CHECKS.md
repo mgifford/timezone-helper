@@ -10,12 +10,13 @@ These checks are regression signals, not a claim of WCAG conformance.
 [quality-checks.yml](workflows/quality-checks.yml) runs on pushes to `main`,
 ordinary pull requests targeting `main`, and manual dispatch:
 
-- **Static, unit and data checks:** `npm ci`, HTML validation, local Markdown
-  link check, Node unit tests, and city-data checks.
+- **Static, unit and data checks:** `npm ci`, a fresh pinned time-zone rule
+  build checked for drift, HTML validation, local Markdown link check, Node
+  unit tests, and city-data checks.
 - **Browser and accessibility tests:** `npm ci`, Playwright browser
-  installation, smoke tests, and axe scans. The job uploads the HTML report,
-  JSON results, traces, screenshots, videos, and attached axe artifacts for 14
-  days even when a test fails.
+  installation, smoke tests, pinned time-zone rule tests, and axe scans. The
+  job uploads the HTML report, JSON results, traces, screenshots, videos, and
+  attached axe artifacts for 14 days even when a test fails.
 - **Security checks:** tracked source checks for secret patterns, unsafe
   JavaScript warnings, tracking domains, external-link attributes, and
   mixed-content warnings.
@@ -51,7 +52,9 @@ Individual commands:
 | `npm run test:unit` | Pure helper behavior via Node's test runner |
 | `npm run test:data` | Dataset counts, fields, coordinates, identifiers, stable labels/slugs, and known-defect inventory |
 | `npm run test:e2e` | Initial state, explicit city entry, populated suggestions and Markdown, and local assets |
+| `npm run test:timezone` | Pinned 2026f fixtures in each browser, stale-`Intl` isolation, range errors, and missing-rule errors |
 | `npm run test:accessibility` | Axe scans and semantic checks in initial, populated, light, dark, and mobile states |
+| `npm run tz:verify` | Rebuilds the 2026f rules with the pinned `zic` and fails if the committed generated file differs |
 | `npm run security:check` | Python tracking/resource checks plus the Node source security scan |
 | `npm run quality:all` | All non-security-script failures plus `security:check`; excludes the CI-only reporting wrapper |
 
@@ -100,10 +103,10 @@ The suite is a starting baseline, not a finished audit:
 - Axe checks a subset of WCAG and does not decide every requirement.
 - The unit suite exercises current legacy helpers; there is not yet a complete
   deterministic timezone-conversion/scoring model.
+- The time-zone rule fixtures cover the documented 1970–2100 interval; an
+  out-of-range or missing rule source is an error until new data is generated.
 - The smoke test characterizes the current city-entry flow, including the
   known blur behavior. Issues #4/#17 will replace that flow and its smoke path.
-- The native browser data is not a pinned IANA rules engine; that work is
-  tracked in issue #13.
 
 [docs/KNOWN_DEFECTS.md](../docs/KNOWN_DEFECTS.md) lists the known failures by
 tracking issue. [tests/fixtures/known-defects.json](../tests/fixtures/known-defects.json)

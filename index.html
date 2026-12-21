@@ -88,7 +88,7 @@
     <div>
       <label>
         Date<br>
-        <input type="date" id="dateInput">
+        <input type="date" id="dateInput" min="1970-01-01" max="2100-12-31">
       </label>
       <div class="small">
         Leave empty to work with a generic weekday pattern.
@@ -120,8 +120,11 @@
       </label>
     </div>
   </div>
-  <p class="small muted" style="margin-top:0.4rem;">
-    Uses browser timezone data for DST. Around DST change weeks you still need human sanity checks.
+  <p id="timeZoneRulesInfo" class="small muted" style="margin-top:0.4rem;">
+    Time zone rules are loading.
+  </p>
+  <p class="small muted">
+    Times are informational. Verify critical dates, especially around clock changes.
   </p>
 </div>
 
@@ -138,7 +141,7 @@
           <th scope="col">Time zone</th>
           <th scope="col">City</th>
           <th scope="col">Country</th>
-          <th scope="col">DST</th>
+          <th scope="col">DST now</th>
           <th scope="col">People</th>
           <th scope="col">Actions</th>
         </tr>

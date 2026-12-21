@@ -48,8 +48,8 @@ Notable gaps include:
 - there is no main landmark; generated tables lack captions and row headers;
 - dark-mode native date/time icons and the light-mode input border do not meet
   non-text contrast; and
-- the app depends on browser time-zone data and has incorrect handling of
-  several daylight-saving transition cases.
+- wall-clock conversion and date handling still have incorrect results around
+  several daylight-saving transitions, despite the pinned rule data.
 
 These are current limitations, not accepted exceptions. See
 [docs/KNOWN_DEFECTS.md](docs/KNOWN_DEFECTS.md) and the linked issues for
@@ -65,13 +65,15 @@ The committed checks are a regression baseline, not a compliance score:
 | Unit tests | `npm run test:unit` | Selected legacy helper functions; not a complete scheduling test |
 | Data tests | `npm run test:data` | Dataset metadata, fields, coordinates, aliases, labels/slugs, and defect inventory |
 | Browser smoke | `npm run test:e2e` | Initial state, explicit city entry, populated results, Markdown, and local assets at `/` and `/timezone-helper/` |
+| Time-zone rules | `npm run test:timezone` | Pinned 2026f fixture matrix, stale-`Intl` isolation, range errors, and missing rule data |
 | Accessibility scans | `npm run test:accessibility` | Axe with WCAG 2.0/2.1/2.2 A/AA tags on initial, populated, light, dark, and mobile states |
 | Documentation links | `npm run check:docs` | Local Markdown link targets |
 | Security checks | `npm run security:check` | Secret patterns, tracking domains, unsafe JavaScript warnings, external-resource warnings |
 
 Playwright runs Chromium, Firefox, desktop WebKit, Pixel 5, and iPhone 12
-profiles. The test clock is fixed to `2026-07-15T20:00:00Z` with browser timezone
-`America/Toronto`. Axe artifacts record rule IDs, targets, impact, incomplete
+profiles. The default test clock is fixed to `2026-07-15T20:00:00Z` with browser
+timezone `America/Toronto`; the pinned-rule suite also uses 2025–2027 fixture
+instants. Axe artifacts record rule IDs, targets, impact, incomplete
 results, and browser/dependency versions. The attached axe JSON is embedded in
 `test-results.json` and the Playwright HTML report; failures may also add
 screenshots, videos, and traces under `test-results/`. A passing scan only

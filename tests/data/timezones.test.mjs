@@ -4,6 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { loadApp } from "../helpers/load-app.mjs";
+import { RULE_METADATA } from "../../src/timezone-rules-data.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const readJson = (relativePath) =>
@@ -19,6 +20,18 @@ test("dataset size and timezone count match metadata", () => {
     metadata.uniqueTimezoneIdentifiers,
     new Set(cities.map((city) => city.tz)).size,
   );
+});
+
+test("rule metadata and metadata.json identify the same pinned release", () => {
+  assert.equal(metadata.tzdbVersion, RULE_METADATA.release);
+  assert.equal(metadata.tzdbReleaseDate, RULE_METADATA.releaseDate);
+  assert.equal(metadata.tzdbReleaseCommit, RULE_METADATA.releaseCommit);
+  assert.equal(metadata.rulesSupportedFrom, RULE_METADATA.supportedFrom);
+  assert.equal(metadata.rulesSupportedTo, RULE_METADATA.supportedTo);
+  assert.deepEqual(metadata.rulesSourceSha512, {
+    tzdata: RULE_METADATA.sources.tzdata.sha512,
+    tzcode: RULE_METADATA.sources.tzcode.sha512,
+  });
 });
 
 test("every city has the fields the app requires and bounded coordinates", () => {
