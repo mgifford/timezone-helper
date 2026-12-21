@@ -6,6 +6,7 @@ import {
   setMeetingParameters,
   waitForCityData,
 } from "./helpers/app-fixtures.js";
+import { RULE_METADATA } from "../src/timezone-rules-data.js";
 
 test("loads city data and a deterministic initial state under the Pages subpath", async ({
   page,
@@ -29,7 +30,9 @@ test("loads city data and a deterministic initial state under the Pages subpath"
   );
   await expect(page.locator("#cityInput")).toHaveValue("");
   expect(await page.evaluate(() => window.location.hash)).toBe("");
-  await expect(page.locator("#timeZoneRulesInfo")).toContainText("IANA 2026f");
+  await expect(page.locator("#timeZoneRulesInfo")).toContainText(
+    `IANA ${RULE_METADATA.release}`,
+  );
 });
 
 test("loads the same initialized app from the origin root", async ({ page }) => {

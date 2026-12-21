@@ -1,0 +1,15 @@
+{
+  "release": "2026f",
+  "releaseDate": "2026-10-27",
+  "releaseCommit": "a6cb1a1cebcc96269a02b25323c1a9424e3349a8",
+  "sources": {
+    "tzdata": {
+      "url": "https://data.iana.org/time-zones/releases/tzdata2026f.tar.gz",
+      "sha512": "26189803c8b3e903dcc467404e2feefb7d190cb1870249a23577ce31e9dcbf187e4704e0b45c8d1366d1c501bb5b53a2e80f8e2828b2163be15e532f6acab52d"
+    },
+    "tzcode": {
+      "url": "https://data.iana.org/time-zones/releases/tzcode2026f.tar.gz",
+      "sha512": "eefcea60c37857214e1eba768d1bbd096de2a8f5afc9a776555552922cc174b32892d7442097b699b77efcba4d85649ed7d13e752ffdbcaad1050749c6c7b5aa"
+    }
+  }
+}

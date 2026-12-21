@@ -13,37 +13,32 @@ import {
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { brotliCompressSync, gzipSync } from "node:zlib";
+import { validateReleaseManifest } from "./lib/tzdb-release.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const CACHE_DIR = path.join(ROOT, ".cache", "tzdb-2026f");
+const RELEASE_MANIFEST_FILE = path.join(ROOT, "data", "tzdb-release.json");
+const RELEASE_MANIFEST = validateReleaseManifest(
+  JSON.parse(readFileSync(RELEASE_MANIFEST_FILE, "utf8")),
+);
+const CACHE_DIR = path.join(ROOT, ".cache", `tzdb-${RELEASE_MANIFEST.release}`);
 const BUILD_DIR = path.join(CACHE_DIR, "build");
 const ZONEINFO_DIR = path.join(CACHE_DIR, "zoneinfo");
 const OUTPUT_FILE = path.join(ROOT, "src", "timezone-rules-data.js");
 
-const RELEASE = "2026f";
-const RELEASE_DATE = "2026-10-27";
-const RELEASE_COMMIT = "a6cb1a1cebcc96269a02b25323c1a9424e3349a8";
+const RELEASE = RELEASE_MANIFEST.release;
+const RELEASE_DATE = RELEASE_MANIFEST.releaseDate;
+const RELEASE_COMMIT = RELEASE_MANIFEST.releaseCommit;
 const SUPPORTED_FROM = "1970-01-01T00:00:00.000Z";
 const SUPPORTED_TO = "2101-01-01T00:00:00.000Z";
 const SUPPORTED_FROM_SECONDS = Date.parse(SUPPORTED_FROM) / 1000;
 const SUPPORTED_TO_SECONDS = Date.parse(SUPPORTED_TO) / 1000;
 
-const SOURCES = [
-  {
-    key: "tzdata",
-    file: "tzdata2026f.tar.gz",
-    url: "https://data.iana.org/time-zones/releases/tzdata2026f.tar.gz",
-    sha512:
-      "26189803c8b3e903dcc467404e2feefb7d190cb1870249a23577ce31e9dcbf187e4704e0b45c8d1366d1c501bb5b53a2e80f8e2828b2163be15e532f6acab52d",
-  },
-  {
-    key: "tzcode",
-    file: "tzcode2026f.tar.gz",
-    url: "https://data.iana.org/time-zones/releases/tzcode2026f.tar.gz",
-    sha512:
-      "eefcea60c37857214e1eba768d1bbd096de2a8f5afc9a776555552922cc174b32892d7442097b699b77efcba4d85649ed7d13e752ffdbcaad1050749c6c7b5aa",
-  },
-];
+const SOURCES = Object.entries(RELEASE_MANIFEST.sources).map(([key, source]) => ({
+  key,
+  file: source.url.split("/").at(-1),
+  url: source.url,
+  sha512: source.sha512,
+}));
 
 const ZONE_SOURCE_FILES = [
   "africa",

@@ -32,6 +32,14 @@ default Actions token cannot perform its issue/PR operations. Do not add a
 push, pull-request, or schedule trigger without reviewing the action and its
 permissions again.
 
+[tzdb-release-check.yml](workflows/tzdb-release-check.yml) runs every Monday at
+06:17 UTC and on manual dispatch. Its read-only preparation job verifies the
+official IANA sources, signed archives, generated rule data, and independent
+fixtures. A separate write job applies the validated patch to a per-release
+branch and opens at most one PR; it never merges or deploys. Failure guidance is
+written to the workflow summary. See
+[docs/TZDB_RELEASE_AUTOMATION.md](../docs/TZDB_RELEASE_AUTOMATION.md).
+
 ## Local setup and commands
 
 Use the Node.js version in [.nvmrc](../.nvmrc). The package supports Node.js
@@ -58,9 +66,10 @@ Individual commands:
 | `npm run test:map` | Natural Earth shared projection, lazy local land path, marker positions/counts, zero counts, invalid coordinates, map-load fallbacks, 320px/200% text, and map alternatives |
 | `npm run test:state` | Versioned link round-trips across browser timezones, legacy defaults, zero counts, state precedence, optional/corrupt/denied storage, copy status, focus, and history navigation |
 | `npm run test:scoring` | Full-day quarter-hour candidate coverage, DST handling, burden explanations, disadvantaged-city text, and proposed-time deduplication |
-| `npm run test:timezone` | Pinned 2026f fixtures in each browser, stale-`Intl` isolation, range errors, gap/fold resolution, reference-zone dates, and local date/offset output |
+| `npm run test:timezone` | Pinned current fixtures in each browser, stale-`Intl` isolation, range errors, gap/fold resolution, reference-zone dates, and local date/offset output |
 | `npm run test:accessibility` | Axe scans in initial, populated light/dark, mobile, city-error, empty, gap/fold, missing-data, clipboard-failure, contrast-more, and forced-colors states; theme preference, reduced-motion, contrast-token, keyboard-journey, and Tab-order checks |
-| `npm run tz:verify` | Rebuilds the 2026f rules with the pinned `zic` and fails if the committed generated file differs |
+| `npm run tz:verify` | Rebuilds the manifest-pinned rules with the pinned `zic` and fails if the committed generated file differs |
+| `npm run tz:check` | Compares the three official IANA release sources with the pinned manifest; no repository writes |
 | `npm run map:build` | Rebuilds the generated world land path from the pinned Natural Earth GeoJSON |
 | `npm run security:check` | Python tracking/resource checks plus the Node source security scan |
 | `npm run quality:all` | All non-security-script failures plus `security:check`; excludes the CI-only reporting wrapper |

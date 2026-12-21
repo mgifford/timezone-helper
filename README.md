@@ -272,6 +272,11 @@ The rules, checksums, supported interval, generator, and size are documented in
 version on the page, and an unavailable or out-of-range rule source produces an
 error instead of falling back to unverified browser data.
 
+The weekly and manually runnable IANA release check is documented in
+[docs/TZDB_RELEASE_AUTOMATION.md](docs/TZDB_RELEASE_AUTOMATION.md). It validates
+the official signed sources, regenerates the rules and independent fixture, and
+opens one review PR per release; it never auto-merges or deploys.
+
 These outputs are informational. Invalid, nonexistent, and repeated local
 times are reported explicitly rather than silently shifted or guessed.
 
@@ -416,8 +421,9 @@ local saving is disclosed in the page and cleared by an explicit button.
 ## Future work
 
 The tracked roadmap is [issue #11](https://github.com/mgifford/timezone-helper/issues/11).
-The remaining child issues cover broader accessibility testing and time-zone
-rule maintenance.
+The remaining open child issue covers broader accessibility testing; the
+weekly time-zone release check is documented in
+[docs/TZDB_RELEASE_AUTOMATION.md](docs/TZDB_RELEASE_AUTOMATION.md).
 
 Earlier ideas retained for context:
 - Optional integration with the **GitHub API** to:
@@ -426,23 +432,21 @@ Earlier ideas retained for context:
 - More explicit configuration of “acceptable” work hours per region.
 - Add `data/generate.mjs` for reproducible data pipeline from IANA tzdb + GeoNames.
 - Add `data/validate.mjs` to check IANA validity, slug uniqueness, and field completeness.
-- Automated weekly check for new tzdb releases (GitHub Actions).
 - Phased adoption of the [Temporal API](https://tc39.es/proposal-temporal/) once it
   reaches broad browser support, replacing custom date-math helpers.
 
 ## Maintenance checklist
 
-Run these steps periodically (suggested: every 6 months or after major DST news):
+The weekly workflow checks IANA and opens one PR for a validated new release.
+To check manually, run `npm run tz:check` and follow
+[docs/TZDB_RELEASE_AUTOMATION.md](docs/TZDB_RELEASE_AUTOMATION.md) for the
+update, verification, and rollback commands. The check does not change the
+supported date range or city geography. See
+[data/PROVENANCE.md](data/PROVENANCE.md) before changing the city file.
 
-1. Check https://www.iana.org/time-zones for a new tzdb release.
-2. Update the pinned release/checksums and run `npm run tz:build` as described
-   in [docs/TIMEZONE_RULES.md](docs/TIMEZONE_RULES.md), then refresh its
-   independent fixtures.
-3. Update `data/metadata.json` and the generated metadata; see
-   [data/PROVENANCE.md](data/PROVENANCE.md) before changing the city file.
-4. Verify loaded rules, transition labels, and the unavailable/out-of-range
-   error paths in a browser.
-5. Run `npm run quality:all` to confirm no regressions.
+For every release review, verify loaded rules, transition labels, and the
+unavailable/out-of-range error paths in a browser, then run
+`npm run quality:all` to confirm no regressions.
 
 ## License
 

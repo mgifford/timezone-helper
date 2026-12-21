@@ -11,6 +11,7 @@
     "serve:test": "node tests/server.mjs",
     "tz:build": "node scripts/build-timezone-rules.mjs",
     "tz:verify": "npm run tz:build && git diff --exit-code -- src/timezone-rules-data.js",
+    "tz:check": "node scripts/check-tzdb-release.mjs --dry-run",
     "map:build": "node scripts/build-world-map.mjs",
     "test": "playwright test",
     "test:unit": "node --test \"tests/unit/*.test.mjs\"",
