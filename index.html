@@ -243,26 +243,41 @@
     </p>
   </div>
 
-  <div id="cardMap" style="display:none">
-    <h3 id="participantsMapHeading">Participants map (optional)</h3>
-    <p class="small">
-      Approximate locations based on city time zones.
+  <h3 id="participantsMapHeading">Participants map (optional)</h3>
+  <details id="cardMap" class="map-details" hidden>
+    <summary>Show participant map</summary>
+    <p class="small" id="participantsMapDescription">
+      Land-outline world map. Circles mark approximate city-center locations
+      for selected cities with participants; larger circles mean more
+      participants. The same cities, time zones, and counts are listed below
+      and in the participant table. No political or time-zone boundaries are
+      shown.
     </p>
-    <div class="map-wrapper">
-      <img
-        src="img/world-map-timezone.svg"
-        alt="World map with time zones"
-        class="world-map-image"
-      >
+    <p id="mapStatus" class="small" role="status"></p>
+    <div class="map-wrapper" id="mapWrapper">
       <svg
         id="participantsMap"
-        class="world-map-overlay"
-        aria-hidden="false"
+        viewBox="0 0 1200 600"
         role="img"
-        aria-label="Map showing participant locations by timezone"
-      ></svg>
+        aria-labelledby="participantsMapTitle"
+        aria-describedby="participantsMapDescription"
+      >
+        <title id="participantsMapTitle">Map of selected participant cities</title>
+        <g id="participantsMapLand" aria-hidden="true"></g>
+        <g id="participantsMapMarkers"></g>
+      </svg>
     </div>
-  </div>
+    <p class="small">
+      Map legend: one circle is one selected city; larger circles mean more
+      participants. Land outlines: Natural Earth 1:110m. Coordinates are
+      approximate city centers, not participants' locations.
+    </p>
+    <ul
+      id="participantsMapCities"
+      class="map-city-list"
+      aria-label="Cities shown on the map"
+    ></ul>
+  </details>
 </section>
 </main>
 

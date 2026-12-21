@@ -232,8 +232,14 @@ The UI then shows **one comparison table**:
 - A shared link is authoritative. Local storage is used only when the page has
   no shared link; a corrupt or denied storage area does not block the meeting
   tools.
-- The optional participant map and the Markdown output appear here when the
-  setup has enough active participants.
+- The Markdown output appears here when the setup has enough active
+  participants. The **Participants map** is an optional, closed disclosure.
+  Opening it shows a shared-projection land-outline map and count-sized city
+  markers; the participant table and a city list give the same locations,
+  zones, and counts as text. The local land path is loaded only when the
+  disclosure is opened, and map failures do not affect scheduling. See
+  [docs/WORLD_MAP.md](docs/WORLD_MAP.md) for the Natural Earth source,
+  licence, projection, and generation command.
 
 The page is structured with a `header` banner and `main` landmark. The
 normal-flow **Color theme** selector offers **System**, **Light**, and **Dark**;
@@ -342,6 +348,7 @@ npm run test:data
 npm run test:e2e
 npm run test:participants
 npm run test:comparison
+npm run test:map
 npm run test:state
 npm run test:scoring
 npm run test:timezone
@@ -363,7 +370,10 @@ explicit add and keyboard flow, ambiguous/invalid names, narrow reflow, and
 removal focus. The comparison suite covers the one-table layout, row/column
 header semantics, UTC/local date and offset display, cross-date and DST
 cells, zero counts, Markdown agreement, and narrow/text/forced-colors
-reflow checks. The accessibility suite records axe results and
+reflow checks. The map suite covers the pinned land geometry, shared
+projection, optional lazy loading, marker counts and positions, invalid
+coordinates, load-failure fallbacks, 320px/large-text reflow, and the city
+list text equivalent. The accessibility suite records axe results and
 browser/dependency versions and scans initial, populated light/dark, mobile,
 city-error, one-city, gap/fold, missing-data, clipboard-failure,
 contrast-more, and forced-colors states. It also exercises theme preference
@@ -406,15 +416,14 @@ local saving is disclosed in the page and cleared by an explicit button.
 ## Future work
 
 The tracked roadmap is [issue #11](https://github.com/mgifford/timezone-helper/issues/11).
-The remaining child issues cover broader accessibility testing, map projection,
-and time-zone rule maintenance.
+The remaining child issues cover broader accessibility testing and time-zone
+rule maintenance.
 
 Earlier ideas retained for context:
 - Optional integration with the **GitHub API** to:
   - Comment directly on issues.
   - Update polls when participants change.
 - More explicit configuration of “acceptable” work hours per region.
-- Better visualisation (e.g. a light/dark world map) tied to the selected times.
 - Add `data/generate.mjs` for reproducible data pipeline from IANA tzdb + GeoNames.
 - Add `data/validate.mjs` to check IANA validity, slug uniqueness, and field completeness.
 - Automated weekly check for new tzdb releases (GitHub Actions).

@@ -72,7 +72,6 @@ test("stable city slugs and visible city/country labels are unique", () => {
 
 test("known-defect inventory links to issues and has reproducible descriptions", () => {
   assert.ok(Array.isArray(knownDefects.defects));
-  assert.ok(knownDefects.defects.length > 0);
 
   const ids = new Set();
   for (const defect of knownDefects.defects) {

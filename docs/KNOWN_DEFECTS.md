@@ -11,7 +11,6 @@ regression test.
 
 | Area | Known behavior | Tracking |
 |---|---|---|
-| Map | The image and marker overlay use different geometry and may place markers incorrectly | [#5](https://github.com/mgifford/timezone-helper/issues/5) |
 | Maintenance | Weekly IANA release monitoring and automated update PRs are not implemented | [#18](https://github.com/mgifford/timezone-helper/issues/18) |
 
 The automated accessibility review for issue #17 is covered by the regression

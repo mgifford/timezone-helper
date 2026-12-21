@@ -22,9 +22,19 @@ separately generated, pinned IANA rule file described in
 | **Unicode CLDR** | Locale-aware timezone names, country–timezone mapping | https://cldr.unicode.org/ |
 | **GeoNames** (cities500 / cities1000) | City names, country codes, lat/lon | https://www.geonames.org/export/ |
 | **`@vvo/tzdata`** / `countries-and-timezones` npm packages | Pre-joined city-to-IANA mapping | https://github.com/vvo/tzdata |
+| **Natural Earth 1:110m Land** | Optional world land outlines (not time-zone boundaries) | https://www.naturalearthdata.com/downloads/110m-physical-vectors/110m-land/ |
 
 > **Do not use ad-hoc gists as a source of truth.**  Any gist-derived data should
 > be traced back to one of the canonical sources above before merging.
+
+The Natural Earth land source is pinned to commit
+`ca96624a56bd078437bca8184e78163e5039ad19` and kept at
+[data/natural-earth-110m/ne_110m_land.geojson](natural-earth-110m/ne_110m_land.geojson).
+It is public domain under the
+[Natural Earth Terms of Use](https://www.naturalearthdata.com/about/terms-of-use/).
+See [docs/WORLD_MAP.md](../docs/WORLD_MAP.md) for its checksum, projection,
+generator, and size record. It contains land outlines only: it has no
+time-zone or political boundaries.
 
 ---
 

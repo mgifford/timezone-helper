@@ -28,8 +28,9 @@ This commitment applies to the static application at
 <https://mgifford.github.io/timezone-helper/>, including its HTML, CSS,
 JavaScript, city data, generated meeting results, Markdown export, and project
 documentation. GitHub, Bluesky, and other linked third-party sites are outside
-this project's control. The optional map is supplementary and its projection is
-known to be faulty; see [issue #5](https://github.com/mgifford/timezone-helper/issues/5).
+this project's control. The optional map is a land-outline illustration with a
+text city list and the participant table as its structured equivalent; it does
+not replace meeting planning or authoritative location data.
 
 ## Known gaps and verification limits
 
@@ -45,10 +46,7 @@ conformance claim. These review limits remain:
   mode, and reduced-motion/mobile-device checks beyond browser emulation
   remain manual checks;
 - browser, operating-system, and assistive-technology combinations not listed
-  in the automated coverage below remain untested; and
-- the optional participant map still has the projection problem tracked in
-  [#5](https://github.com/mgifford/timezone-helper/issues/5), so it is
-  supplementary rather than the primary equivalent.
+  in the automated coverage below remain untested.
 
 See [docs/KNOWN_DEFECTS.md](docs/KNOWN_DEFECTS.md) and the linked issues for
 open fixes and reproductions.
@@ -83,6 +81,7 @@ The committed checks are a regression baseline, not a compliance score:
 | Browser smoke | `npm run test:e2e` | Initial state, explicit city entry, populated results, Markdown, and local assets at `/` and `/timezone-helper/` |
 | Participant entry | `npm run test:participants` | Meeting-first DOM order, explicit add and keyboard flow, ambiguous/invalid names, 320px reflow, and removal focus |
 | Comparison table | `npm run test:comparison` | Native header scope/caption, UTC and local dates/offsets, cross-date and DST cells, zero-count rows, Markdown agreement, 320px/200% text, and forced-colors labels |
+| Optional participant map | `npm run test:map` | Shared equirectangular projection, generated land outline, marker positions/counts, lazy disclosure loading, invalid coordinates, failure fallbacks, 320px/200% text, and text city list |
 | Meeting state and links | `npm run test:state` | Link round-trips across browser timezones, legacy defaults, zero counts, storage precedence and errors, copy status, focus, and history |
 | Meeting scoring | `npm run test:scoring` | Full-day candidate coverage, DST slots, burden/affected-count explanations, disadvantaged-city text, and proposed-time deduplication |
 | Time-zone rules and meeting dates | `npm run test:timezone` | Pinned 2026f fixtures, stale-`Intl` isolation, range errors, missing rules, gap/fold resolution, reference-zone dates, and local-date/offset output |

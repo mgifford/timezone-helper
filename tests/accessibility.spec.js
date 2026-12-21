@@ -105,6 +105,13 @@ async function scanAndAttach(page, label, testInfo) {
   ).toEqual([]);
 }
 
+async function expandOptionalMap(page) {
+  await page.locator("#cardMap summary").click();
+  await expect(
+    page.locator("#participantsMapLand path.world-land"),
+  ).toBeAttached();
+}
+
 test.describe("Accessibility: initial page", () => {
   test.beforeEach(async ({ page }) => {
     await openApp(page);
@@ -141,6 +148,7 @@ test("Accessibility: populated light-theme results have no axe WCAG 2.2 A/AA vio
     length: 90,
   });
   await expect(page.locator("#suggestionsContainer table")).not.toHaveCount(0);
+  await expandOptionalMap(page);
 
   await scanAndAttach(page, "populated-light", testInfo);
 });
@@ -156,6 +164,7 @@ test("Accessibility: populated dark-theme results have no axe WCAG 2.2 A/AA viol
     length: 90,
   });
   await expect(page.locator("#suggestionsContainer table")).not.toHaveCount(0);
+  await expandOptionalMap(page);
 
   // The current theme uses a short color transition. Let it finish before scanning.
   await page.waitForTimeout(600);
@@ -412,6 +421,7 @@ test("forced-colors mode keeps controls and text labels available with no axe WC
     time: "19:00",
     length: 90,
   });
+  await expandOptionalMap(page);
   expect(
     await page.evaluate(() => matchMedia("(forced-colors: active)").matches),
   ).toBe(true);
@@ -601,6 +611,7 @@ test("WCAG text-spacing overrides at 320px do not cause page-level horizontal ov
 }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   await openApp(page, { url: POPULATED_URL });
+  await expandOptionalMap(page);
   await page.addStyleTag({
     content:
       "* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; } p { margin-block-end: 2em !important; }",

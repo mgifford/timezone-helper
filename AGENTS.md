@@ -139,6 +139,8 @@ npm run test:data            # City-data invariants and known-defect inventory
 npm run test:e2e             # Browser smoke tests only
 npm run test:participants    # Explicit city entry, DOM order, ambiguity, and narrow layout
 npm run test:comparison      # Semantic comparison table, options, rows, Markdown agreement, and reflow
+npm run test:map             # Shared world-map projection, optional map, markers, and fallbacks
+npm run map:build            # Rebuild the pinned Natural Earth land path
 npm run test:state           # Meeting-state links, storage, history, and zero counts
 npm run test:scoring         # Full-day search, interval scoring, and tradeoff labels
 npm run test:timezone        # Pinned rules, wall-time gaps/folds, and local meeting dates
