@@ -137,10 +137,10 @@ test("an unknown detected user zone is not silently shown as UTC", async ({ page
   await expect(page.locator("#loadError")).toContainText(
     'timezone "Test/Not_A_Zone", which is not in the bundled IANA 2026f rules',
   );
-  await expect(page.locator("label[for='timeInput']")).toContainText(
-    "rules unavailable",
+  await expect(page.locator("#referenceZoneInput")).toHaveValue("UTC");
+  await expect(page.locator("#loadError")).toContainText(
+    "The reference timezone was set to UTC; choose another supported zone.",
   );
-  await expect(page.locator("#timeInputRow")).not.toContainText("UTC+00:00");
 });
 
 test("out-of-range dates produce an accessible error instead of a silent result", async ({
@@ -156,12 +156,12 @@ test("out-of-range dates produce an accessible error instead of a silent result"
     dateInput.dispatchEvent(new Event("change", { bubbles: true }));
   });
 
-  await expect(page.locator("#loadError")).toBeVisible();
-  await expect(page.locator("#loadError")).toContainText(
-    "Supported rule range is 1970-01-01T00:00:00.000Z through 2100-12-31 UTC.",
+  await expect(page.locator("#meetingTimeError")).toBeVisible();
+  await expect(page.locator("#meetingTimeError")).toContainText(
+    "outside the supported time-zone rule range",
   );
   await expect(page.locator("#suggestionsContainer")).toContainText(
-    "Supported rule range",
+    "outside the supported time-zone rule range",
   );
   await expect(page.locator("#markdownOutput")).toHaveValue("");
 });
@@ -169,18 +169,19 @@ test("out-of-range dates produce an accessible error instead of a silent result"
 test.describe("browser timezone aliases", () => {
   test.use({ timezoneId: "Asia/Kolkata" });
 
-  test("resolve an initial city and do not duplicate it when time is toggled", async ({
+  test("uses the browser alias as the visible reference timezone", async ({
     page,
   }) => {
     await openApp(page);
 
-    const rows = page.locator("#citiesTable tbody tr");
-    await expect(rows).toHaveCount(1);
-    await expect(rows.first()).toContainText("Asia/Kolkata (UTC+05:30)");
-    await expect(page.locator("#cityInput")).not.toHaveValue("");
-
-    await page.locator("#timeEnabled").uncheck();
-    await page.locator("#timeEnabled").check();
-    await expect(rows).toHaveCount(1);
+    const detected = await page.evaluate(
+      () => Intl.DateTimeFormat().resolvedOptions().timeZone,
+    );
+    await expect(page.locator("#referenceZoneInput")).toHaveValue(detected);
+    await expect(page.locator("#dateInput")).toHaveValue("2026-07-16");
+    await expect(page.locator("#citiesTable tbody tr")).toContainText(
+      "No time zones added yet.",
+    );
+    await expect(page.locator("#cityInput")).toHaveValue("");
   });
 });

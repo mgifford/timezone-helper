@@ -14,10 +14,15 @@ test("loads city data and a deterministic initial state under the Pages subpath"
 
   await expect(page).toHaveTitle("Global Meeting Time Helper");
   expect(await page.locator("#cityDatalist option").count()).toBeGreaterThan(1000);
-  await expect(page.locator("#citiesTable tbody tr")).toHaveCount(1);
-  await expect(page.locator("#citiesTable tbody tr")).toContainText("Ottawa");
-  await expect(page.locator("#cityInput")).toHaveValue("Ottawa");
-  expect(await page.evaluate(() => window.location.hash)).toBe("#/utc/ottawa_ca");
+  await expect(page.locator("#referenceZoneInput")).toHaveValue("America/Toronto");
+  await expect(page.locator("#dateInput")).toHaveValue("2026-07-15");
+  await expect(page.locator("#timeEnabled")).not.toBeChecked();
+  await expect(page.locator("#timeInput")).toHaveValue("");
+  await expect(page.locator("#timeInputRow")).toBeHidden();
+  await expect(page.locator("#cardTimezones")).toBeHidden();
+  await expect(page.locator("#cityInput")).toHaveValue("");
+  expect(await page.evaluate(() => window.location.hash)).toBe("");
+  await expect(page.locator("#timeZoneRulesInfo")).toContainText("IANA 2026f");
 });
 
 test("loads the same initialized app from the origin root", async ({ page }) => {
@@ -29,7 +34,8 @@ test("loads the same initialized app from the origin root", async ({ page }) => 
 
   await expect(page).toHaveTitle("Global Meeting Time Helper");
   expect(await page.locator("#cityDatalist option").count()).toBeGreaterThan(1000);
-  await expect(page.locator("#citiesTable tbody tr")).toContainText("Ottawa");
+  await expect(page.locator("#referenceZoneInput")).toHaveValue("America/Toronto");
+  await expect(page.locator("#cityInput")).toHaveValue("");
 });
 
 test("adds an exact city, produces populated options, and exports Markdown", async ({
@@ -45,12 +51,22 @@ test("adds an exact city, produces populated options, and exports Markdown", asy
 
   const parisRow = page.locator("#citiesTable tbody tr").filter({ hasText: "Paris" });
   await expect(parisRow).toHaveCount(1);
+  await expect(page.locator("#cardSuggestions")).toBeHidden();
+
+  await page.locator("#cityInput").fill("Ottawa, CA");
+  await page.locator("#cityInput").press("Tab");
+  await expect(page.locator("#citiesTable tbody tr")).toHaveCount(2);
+
   await expect(page.locator("#cardSuggestions")).toBeVisible();
   await expect(page.locator("#suggestionsContainer")).toContainText("Option A");
   await expect(page.locator("#suggestionsContainer table").first()).toBeVisible();
   await expect(page.locator("#markdownOutput")).toHaveValue(/Option A/);
 
-  await setMeetingParameters(page, { date: "2026-07-15", time: "19:00", length: 90 });
+  await setMeetingParameters(page, {
+    date: "2026-07-15",
+    time: "19:00",
+    length: 90,
+  });
 
   await expect(page.locator("#suggestionsContainer")).toContainText("2026-07-15");
   await expect(page.locator("#markdownOutput")).toHaveValue(/2026-07-15/);

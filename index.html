@@ -86,27 +86,47 @@
   <h2>2. Meeting parameters</h2>
   <div class="flex">
     <div>
-      <label>
-        Date<br>
-        <input type="date" id="dateInput" min="1970-01-01" max="2100-12-31">
-      </label>
-      <div class="small">
-        Leave empty to work with a generic weekday pattern.
+      <label for="referenceZoneInput">Reference timezone</label><br>
+      <select id="referenceZoneInput" aria-describedby="referenceZoneHelp">
+        <option value="">Loading supported time zones…</option>
+      </select>
+      <div id="referenceZoneHelp" class="small">
+        The meeting date and proposed local time are interpreted in this IANA timezone.
       </div>
     </div>
-<div>
-  <div>
-    <input type="checkbox" id="timeEnabled" checked>
-    <label for="timeEnabled">My timezone</label>
-  </div>
+    <div>
+      <label for="dateInput">Meeting date (required)</label><br>
+      <input
+        type="date"
+        id="dateInput"
+        min="1970-01-01"
+        max="2100-12-31"
+        required
+        aria-describedby="dateHelp meetingTimeError"
+      >
+      <div id="dateHelp" class="small">
+        Required. Calendar date in the reference timezone.
+      </div>
+    </div>
+    <div>
+      <div>
+        <input type="checkbox" id="timeEnabled">
+        <label for="timeEnabled">Add a proposed time</label>
+      </div>
 
-  <div id="timeInputRow" style="display:block; margin-top:0.25rem;">
-    <label for="timeInput">
-      Time (UTC, optional)
-    </label><br>
-    <input type="time" id="timeInput">
-  </div>
-</div>
+      <div id="timeInputRow" hidden style="margin-top:0.25rem;">
+        <label for="timeInput">Proposed local time</label><br>
+        <input type="time" id="timeInput" aria-describedby="timeHelp meetingTimeError">
+        <div id="timeHelp" class="small">
+          Enter a local time in the reference timezone.
+        </div>
+      </div>
+      <p id="meetingTimeError" class="error" role="status"></p>
+      <fieldset id="foldChoice" hidden aria-describedby="meetingTimeError">
+        <legend>This local time occurs twice. Choose the occurrence:</legend>
+        <div id="foldChoiceOptions"></div>
+      </fieldset>
+    </div>
     <div>
       <label>
         Length (minutes)<br>
@@ -141,7 +161,7 @@
           <th scope="col">Time zone</th>
           <th scope="col">City</th>
           <th scope="col">Country</th>
-          <th scope="col">DST now</th>
+          <th scope="col">DST at reference time</th>
           <th scope="col">People</th>
           <th scope="col">Actions</th>
         </tr>

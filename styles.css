@@ -297,6 +297,14 @@ textarea:focus-visible {
   font-size: 0.9rem;
 }
 
+#meetingTimeError {
+  margin: 0;
+}
+
+#meetingTimeError:not(:empty) {
+  margin-top: 0.25rem;
+}
+
 .muted {
   color: var(--text-muted);
 }

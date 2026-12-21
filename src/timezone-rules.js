@@ -83,6 +83,10 @@ export function hasZone(zoneId) {
   return typeof zoneId === "string" && Object.hasOwn(ZONES, zoneId);
 }
 
+export function getZoneIdentifiers() {
+  return Object.keys(ZONES).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+}
+
 /**
  * Returns the UTC offset in seconds at an instant. Positive values are east
  * of UTC. The supported interval is [SUPPORTED_FROM_MS, SUPPORTED_TO_MS).

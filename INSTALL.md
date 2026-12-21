@@ -19,11 +19,14 @@ regression coverage, not a promise of support for every browser.
 - [index.html](index.html) – the single-page interface.
 - [styles.css](styles.css) – styling.
 - [app.js](app.js) – application logic.
+- [src/timezone-rules.js](src/timezone-rules.js) – pinned offset/DST-rule API.
+- [src/meeting-time.js](src/meeting-time.js) – wall-time resolution,
+  reference-date sampling, and normalized meeting display details.
 - [data/timezones-complete.json](data/timezones-complete.json) – city/time-zone
   data with `city`, `tz`, `country`, `countryCode`, `lat`, `lon`,
   `observesDst`, and alias identifiers.
 - [data/metadata.json](data/metadata.json) – dataset counts and provenance.
-- [tests](tests/) – unit, data, smoke, and accessibility checks.
+- [tests](tests/) – unit, data, smoke, timezone/meeting-time, and accessibility checks.
 - [ACCESSIBILITY.md](ACCESSIBILITY.md) – accessibility target, limitations,
   and manual-test record template.
 - [docs/KNOWN_DEFECTS.md](docs/KNOWN_DEFECTS.md) – defects intentionally left
@@ -105,8 +108,9 @@ dates with an official source and read the accessibility limitations in
 
 - **City autocomplete is empty:** check the browser console and confirm
   `data/timezones-complete.json` is reachable from the page.
-- **Times look wrong around a daylight-saving change:** offsets now come from
-  the pinned rule data, but wall-time ambiguity and date handling still have
-  known bugs. See [issue #14](https://github.com/mgifford/timezone-helper/issues/14).
+- **A proposed time is rejected or repeated:** choose a valid local time in
+  the visible reference timezone. Clock-forward gaps are explained without
+  changing your input; clock-back folds show both occurrences and require a
+  choice.
 - **GitHub Pages shows a 404:** confirm Pages is configured to deploy the
   repository root from the default branch.

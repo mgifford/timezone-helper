@@ -8,6 +8,7 @@ import {
   SUPPORTED_TO_MS,
   TimezoneRuleError,
   getRuleMetadata,
+  getZoneIdentifiers,
   hasZone,
   isDstAt,
   localPartsAt,
@@ -23,6 +24,16 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const readJson = (relativePath) =>
   JSON.parse(readFileSync(path.join(ROOT, relativePath), "utf8"));
 const fixture = readJson("tests/fixtures/timezone-rules-2026f.json");
+
+test("the reference-zone picker list is sorted, unique, and includes aliases", () => {
+  const identifiers = getZoneIdentifiers();
+
+  assert.equal(identifiers.length, Object.keys(TIMEZONE_RULES_DATA.zones).length);
+  assert.deepEqual(identifiers, [...identifiers].sort());
+  assert.equal(new Set(identifiers).size, identifiers.length);
+  assert.ok(identifiers.includes("Asia/Calcutta"));
+  assert.ok(identifiers.every(hasZone));
+});
 const cities = readJson("data/timezones-complete.json");
 
 function localText(parts) {

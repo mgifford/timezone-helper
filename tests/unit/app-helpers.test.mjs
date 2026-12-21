@@ -33,17 +33,6 @@ test("parseHash ignores missing, non-numeric, and non-positive weights", () => {
   ]);
 });
 
-test("local range formatting labels a UTC date rollover", () => {
-  const app = loadApp();
-
-  assert.equal(
-    app.evaluate(
-      'formatLocalRange24and12({ tz: "UTC" }, new Date("2026-07-15T23:30:00Z"), 60)',
-    ),
-    "23:30-00:30 (11:30pm-12:30am) (different day)",
-  );
-});
-
 test("clock-change warnings ignore offset-neutral DST state changes", () => {
   const app = loadApp();
   const status = app.evaluateJson(

@@ -3,6 +3,9 @@ const CITIES_URL = "data/timezones-complete.json";
 const STORAGE_KEY = "global-meeting-helper-v1";
 const THEME_STORAGE_KEY = "global-meeting-helper-theme";
 let timeZoneRules = null;
+let meetingTime = null;
+let activeFoldKey = "";
+let selectedFoldInstantMs = null;
 
 // In-memory state
 let allCities = [];              // all cities from JSON
@@ -69,14 +72,15 @@ function requireTimeZoneRules() {
   return timeZoneRules;
 }
 
-function formatOffsetLabel(offsetSeconds) {
-  const sign = offsetSeconds < 0 ? "−" : "+";
-  const absolute = Math.abs(offsetSeconds);
-  const hours = Math.floor(absolute / 3600);
-  const minutes = Math.floor((absolute % 3600) / 60);
-  const seconds = absolute % 60;
+function requireMeetingTime() {
+  if (!meetingTime) {
+    throw new Error("Meeting time helpers are not loaded.");
+  }
+  return meetingTime;
+}
 
-  return `UTC${sign}${pad2(hours)}:${pad2(minutes)}${seconds ? `:${pad2(seconds)}` : ""}`;
+function formatOffsetLabel(offsetSeconds) {
+  return requireMeetingTime().formatOffsetLabel(offsetSeconds);
 }
 
 function findCityForTimeZone(tz) {
@@ -105,25 +109,6 @@ function findCityForTimeZone(tz) {
   }
 
   return null;
-}
-
-/**
- * Ensure there is at least one city in citiesInPoll with the user's timezone.
- * Returns the city that was added (clone) or null if nothing was added.
- */
-function ensureOrganizerCityPresent() {
-  const base = findCityForTimeZone(USER_TZ);
-  if (!base) return null;
-
-  // Already represented, including when the browser reports a zone alias.
-  const has = citiesInPoll.some(c => c.tz === base.tz);
-  if (has) return null;
-
-  const clone = { ...base, people: 1 };
-  citiesInPoll.push(clone);
-  citiesInPoll.sort((a, b) => b.lon - a.lon);
-  updateHashFromCities();
-  return clone;
 }
 
 function showError(msg) {
@@ -173,20 +158,7 @@ function slugifyCity(name, countryCode) {
   return slug;
 }
 
-// Timezone label helper
-function getUserTimezoneOffsetLabel() {
-  try {
-    return formatOffsetLabel(
-      requireTimeZoneRules().offsetAt(Date.now(), USER_TZ)
-    );
-  } catch (e) {
-    console.error(`No bundled time-zone rules for detected timezone ${USER_TZ}:`, e);
-    return null;
-  }
-}
-
 function initUserTimezoneInfo() {
-  const offsetLabel = getUserTimezoneOffsetLabel();
   const rules = requireTimeZoneRules();
   const metadata = rules.getRuleMetadata();
   const fromYear = metadata.supportedFrom.slice(0, 4);
@@ -195,29 +167,6 @@ function initUserTimezoneInfo() {
   const rulesInfo = document.getElementById("timeZoneRulesInfo");
   if (rulesInfo) {
     rulesInfo.textContent = `Time zone rules: IANA ${metadata.release}; supported ${fromYear}–${toYear} (UTC).`;
-  }
-
-  if (!offsetLabel) {
-    showError(
-      `This browser reports timezone "${USER_TZ}", which is not in the bundled IANA ${metadata.release} rules. Uncheck "My timezone" or use a city from the supported list.`
-    );
-    const timeLabel = document.querySelector("label[for='timeInput']");
-    if (timeLabel) {
-      timeLabel.textContent = `Time (${USER_TZ}, rules unavailable, optional)`;
-    }
-    return;
-  }
-
-  // Optional visible info
-  const infoEl = document.getElementById("userTimezoneInfo");
-  if (infoEl) {
-    infoEl.textContent = `Your timezone: ${USER_TZ} (${offsetLabel})`;
-  }
-
-  // Update label for time input to reflect real timezone
-  const timeLabel = document.querySelector("label[for='timeInput']");
-  if (timeLabel) {
-    timeLabel.textContent = `Time (${USER_TZ}, ${offsetLabel}, optional)`;
   }
 }
 
@@ -441,41 +390,210 @@ function removeCity(slug) {
 
 // 5. Date / time helpers
 
-function parseDateTimeSettings() {
-  const dateEl = document.getElementById("dateInput");
-  const timeEl = document.getElementById("timeInput");
-  const dateStr = dateEl ? dateEl.value : "";
-  const timeStr = timeEl ? timeEl.value : "";
-
-  let dateInfo = null;
-  if (dateStr) {
-    const [y, m, d] = dateStr.split("-").map(Number);
-    dateInfo = { year: y, month: m, day: d };
-  }
-
-  let timeInfo = null;
-  if (isTimeEnabled() && timeStr) {
-    const [hh, mm] = timeStr.split(":").map(Number);
-    timeInfo = { hour: hh || 0, minute: mm || 0 };
-  }
-
-  return { dateInfo, timeInfo };
+function getReferenceZone() {
+  const select = document.getElementById("referenceZoneInput");
+  return (select && select.value) || USER_TZ;
 }
 
-function buildUtcDate(dateInfo, hour, minute) {
-  if (dateInfo) {
-    // Interpret the date as a UTC calendar date
-    return new Date(Date.UTC(dateInfo.year, dateInfo.month - 1, dateInfo.day, hour, minute));
-  } else {
-    const today = new Date();
-    return new Date(Date.UTC(
-      today.getUTCFullYear(),
-      today.getUTCMonth(),
-      today.getUTCDate(),
-      hour,
-      minute
-    ));
+function getMeetingSettings() {
+  const dateEl = document.getElementById("dateInput");
+  const timeEl = document.getElementById("timeInput");
+  const lengthEl = document.getElementById("lengthInput");
+  const dateValue = dateEl ? dateEl.value : "";
+  const timeEnabled = isTimeEnabled();
+  const timeValue = timeEnabled && timeEl ? timeEl.value : "";
+
+  return {
+    dateValue,
+    dateInfo: dateValue && meetingTime ? meetingTime.parseDateValue(dateValue) : null,
+    timeEnabled,
+    timeValue,
+    timeInfo: timeValue && meetingTime ? meetingTime.parseTimeValue(timeValue) : null,
+    lengthMinutes: parseInt(lengthEl ? lengthEl.value : "60", 10) || 60,
+    referenceZone: getReferenceZone()
+  };
+}
+
+function showMeetingTimeError(message, invalidFieldId = null) {
+  const el = document.getElementById("meetingTimeError");
+  if (el) el.textContent = message;
+
+  for (const id of ["dateInput", "timeInput"]) {
+    const input = document.getElementById(id);
+    if (!input) continue;
+    if (id === invalidFieldId) input.setAttribute("aria-invalid", "true");
+    else input.removeAttribute("aria-invalid");
   }
+}
+
+function clearMeetingTimeError() {
+  const el = document.getElementById("meetingTimeError");
+  if (el) el.textContent = "";
+  for (const id of ["dateInput", "timeInput"]) {
+    const input = document.getElementById(id);
+    if (input) input.removeAttribute("aria-invalid");
+  }
+}
+
+function populateReferenceTimeZones() {
+  const select = document.getElementById("referenceZoneInput");
+  if (!select) return;
+
+  const rules = requireTimeZoneRules();
+  const fragments = document.createDocumentFragment();
+  for (const zoneId of rules.getZoneIdentifiers()) {
+    const option = document.createElement("option");
+    option.value = zoneId;
+    option.textContent = zoneId;
+    fragments.appendChild(option);
+  }
+
+  select.replaceChildren(fragments);
+  select.value = rules.hasZone(USER_TZ) ? USER_TZ : "UTC";
+
+  if (!rules.hasZone(USER_TZ)) {
+    showError(
+      `This browser reports timezone "${USER_TZ}", which is not in the bundled IANA ${rules.getRuleMetadata().release} rules. The reference timezone was set to UTC; choose another supported zone.`
+    );
+  }
+}
+
+function ensureDefaultMeetingDate() {
+  const dateEl = document.getElementById("dateInput");
+  if (!dateEl || dateEl.value) return;
+
+  dateEl.value = requireMeetingTime().getTodayDateValue(getReferenceZone());
+}
+
+function updateFoldChoiceUI(resolution, settings) {
+  const fieldset = document.getElementById("foldChoice");
+  const container = document.getElementById("foldChoiceOptions");
+  if (!fieldset || !container) return;
+
+  if (!resolution || resolution.status !== "ambiguous") {
+    fieldset.hidden = true;
+    if (activeFoldKey) {
+      activeFoldKey = "";
+      selectedFoldInstantMs = null;
+      container.replaceChildren();
+    }
+    return;
+  }
+
+  const key = [
+    settings.referenceZone,
+    settings.dateValue,
+    settings.timeValue,
+    ...resolution.choices.map(choice => choice.instantMs)
+  ].join("|");
+
+  if (key !== activeFoldKey) {
+    activeFoldKey = key;
+    selectedFoldInstantMs = null;
+    container.replaceChildren();
+
+    resolution.choices.forEach((choice, index) => {
+      const label = document.createElement("label");
+      const input = document.createElement("input");
+      input.type = "radio";
+      input.name = "foldOccurrence";
+      input.value = String(choice.instantMs);
+      input.id = `foldOccurrence${index}`;
+
+      const utc = new Date(choice.instantMs)
+        .toISOString()
+        .slice(0, 16)
+        .replace("T", " ");
+      const position = index === 0 ? "Earlier occurrence" : "Later occurrence";
+      label.append(
+        input,
+        ` ${position}: ${utc} UTC (${formatOffsetLabel(choice.offsetSeconds)})`
+      );
+      label.addEventListener("change", () => {
+        if (!input.checked) return;
+        selectedFoldInstantMs = choice.instantMs;
+        renderSuggestions();
+        renderCitiesTable();
+        saveStateToStorage();
+      });
+      container.appendChild(label);
+    });
+  }
+
+  fieldset.hidden = false;
+  for (const input of container.querySelectorAll("input[name='foldOccurrence']")) {
+    input.checked = Number(input.value) === selectedFoldInstantMs;
+  }
+}
+
+function getReferenceOffsetLabel(settings, resolution) {
+  if (!settings.dateInfo) return "";
+
+  if (resolution?.status === "valid") {
+    return formatOffsetLabel(resolution.offsetSeconds);
+  }
+  if (resolution?.status === "ambiguous") {
+    const chosen = resolution.choices.find(
+      choice => choice.instantMs === selectedFoldInstantMs
+    );
+    if (chosen) return formatOffsetLabel(chosen.offsetSeconds);
+
+    return [
+      ...new Set(
+        resolution.choices.map(choice => formatOffsetLabel(choice.offsetSeconds))
+      )
+    ].join(" / ");
+  }
+
+  try {
+    const sampleInstant = requireMeetingTime().getReferenceDateSample(
+      settings.dateValue,
+      settings.referenceZone
+    );
+    return formatOffsetLabel(
+      requireTimeZoneRules().offsetAt(sampleInstant, settings.referenceZone)
+    );
+  } catch {
+    return "";
+  }
+}
+
+function updateReferenceTimeLabel(settings, resolution) {
+  const label = document.querySelector("label[for='timeInput']");
+  if (!label) return;
+
+  const offset = getReferenceOffsetLabel(settings, resolution);
+  label.textContent = `Proposed local time (${settings.referenceZone}${offset ? `, ${offset}` : ""})`;
+}
+
+function getReferencePreviewInstant(settings) {
+  try {
+    if (settings.timeEnabled && settings.timeValue) {
+      const resolution = requireMeetingTime().resolveWallTime(
+        settings.dateValue,
+        settings.timeValue,
+        settings.referenceZone
+      );
+      if (resolution.status === "valid") return resolution.instantMs;
+      if (resolution.status === "ambiguous") {
+        const chosen = resolution.choices.find(
+          choice => choice.instantMs === selectedFoldInstantMs
+        );
+        return (chosen || resolution.choices[0]).instantMs;
+      }
+    }
+
+    if (settings.dateInfo) {
+      return requireMeetingTime().getReferenceDateSample(
+        settings.dateValue,
+        settings.referenceZone
+      );
+    }
+  } catch {
+    // The visible validation message explains invalid or out-of-range input.
+  }
+
+  return null;
 }
 
 function isTimeEnabled() {
@@ -506,62 +624,6 @@ function localTimeParts(dateUtc, timeZone) {
 function formatLocalDate(city, dateUtc) {
   const local = localTimeParts(dateUtc, city.tz);
   return `${local.year}-${pad2(local.month)}-${pad2(local.day)}`;
-}
-
-// Format for tables: 24-hour range with “different day” marker
-function formatLocalRange24(city, startUtc, meetingMinutes) {
-  const startLocal = localTimeParts(startUtc, city.tz);
-  const endLocal = localTimeParts(addMinutes(startUtc, meetingMinutes), city.tz);
-
-  const s = `${pad2(startLocal.hour)}:${pad2(startLocal.minute)}`;
-  const e = `${pad2(endLocal.hour)}:${pad2(endLocal.minute)}`;
-
-  const sameDay =
-    startLocal.year === endLocal.year &&
-    startLocal.month === endLocal.month &&
-    startLocal.day === endLocal.day;
-
-  if (sameDay) {
-    return `${s}-${e}`;
-  }
-  return `${s}-${e} (different day)`;
-}
-
-// 12-hour helper and combined 24+12 for Markdown
-function to12hParts(hour, minute) {
-  let suffix = hour < 12 ? "am" : "pm";
-  let h = hour % 12;
-  if (h === 0) h = 12;
-  return { h, minute: pad2(minute), suffix };
-}
-
-function formatLocalRange24and12(city, startUtc, meetingMinutes) {
-  const startLocal = localTimeParts(startUtc, city.tz);
-  const endLocal = localTimeParts(addMinutes(startUtc, meetingMinutes), city.tz);
-
-  const s24 = `${pad2(startLocal.hour)}:${pad2(startLocal.minute)}`;
-  const e24 = `${pad2(endLocal.hour)}:${pad2(endLocal.minute)}`;
-
-  const sameDay =
-    startLocal.year === endLocal.year &&
-    startLocal.month === endLocal.month &&
-    startLocal.day === endLocal.day;
-
-  const start12 = to12hParts(startLocal.hour, startLocal.minute);
-  const end12 = to12hParts(endLocal.hour, endLocal.minute);
-
-  let range12;
-  if (start12.suffix === end12.suffix) {
-    range12 = `${start12.h}:${start12.minute}-${end12.h}:${end12.minute}${start12.suffix}`;
-  } else {
-    range12 = `${start12.h}:${start12.minute}${start12.suffix}-${end12.h}:${end12.minute}${end12.suffix}`;
-  }
-
-  let combined = `${s24}-${e24} (${range12})`;
-  if (!sameDay) {
-    combined += " (different day)";
-  }
-  return combined;
 }
 
 // 6. Scoring
@@ -597,43 +659,6 @@ function scoreSlot(cities, startUtc, meetingMinutes) {
   }
   return score;
 }
-
-// 7. Timezone conversion: user local to UTC
-
-function getTimeZoneOffsetForDate(dateUtc, timeZone) {
-  // Returns offsetMinutes such that: local = UTC + offsetMinutes
-  return requireTimeZoneRules().offsetAt(
-    dateUtc.getTime(),
-    timeZone
-  ) / 60;
-}
-
-function userLocalTimeToUtc(dateInfo, timeInfo) {
-  // Converts the user’s local wall time in USER_TZ to a UTC Date.
-  // Returns null if no time is specified.
-  if (!timeInfo) return null;
-
-  const now = new Date();
-  const year = dateInfo ? dateInfo.year : now.getFullYear();
-  const monthIndex = dateInfo ? (dateInfo.month - 1) : now.getMonth();
-  const day = dateInfo ? dateInfo.day : now.getDate();
-
-  // Approximate this moment as if it were UTC, then compute the actual offset
-  const approxUtc = new Date(Date.UTC(
-    year,
-    monthIndex,
-    day,
-    timeInfo.hour,
-    timeInfo.minute,
-    0
-  ));
-
-  const offsetMinutes = getTimeZoneOffsetForDate(approxUtc, USER_TZ);
-
-  // If local = UTC + offset, then UTC = local - offset
-  return new Date(approxUtc.getTime() - offsetMinutes * 60 * 1000);
-}
-
 
 // 8. DST helpers – using the pinned local time-zone rules
 
@@ -693,50 +718,103 @@ function getDstStatus(city, referenceDateUtc) {
 }
 
 
-// 8. Suggestions: 2 best + 1 organizer-chosen
+// 8. Suggestions: normalized meeting model shared by UI and Markdown
 
-function generateSuggestions(cities) {
-  const lengthEl = document.getElementById("lengthInput");
-  const lengthMinutes = parseInt(lengthEl ? lengthEl.value : "60", 10) || 60;
-  const { dateInfo, timeInfo } = parseDateTimeSettings();
-  const userSlotUtc = timeInfo ? userLocalTimeToUtc(dateInfo, timeInfo) : null;
+function getAutomaticCandidateInstants(settings) {
+  const baseMinute = settings.timeInfo ? settings.timeInfo.minute : 0;
+  const candidates = new Set();
 
-  const searchSlots = [];
-
-  // If time is specified, only its minute part affects search band
-  const baseMinute = timeInfo ? timeInfo.minute : 0;
-
-  // Search between 06:00 and 21:00 UTC for auto suggestions
+  // Keep the existing 06:00–21:00 local band for #14. Expanding to the full
+  // reference-zone day and changing the scoring is issue #16.
   for (let hour = 6; hour <= 21; hour++) {
-    const startUtc = buildUtcDate(dateInfo, hour, baseMinute);
-    const score = scoreSlot(cities, startUtc, lengthMinutes);
-    searchSlots.push({ startUtc, score, isUserProposed: false });
-  }
-
-  searchSlots.sort((a, b) => a.score - b.score);
-
-  // Two best automatic options
-  const auto = searchSlots.slice(0, 2);
-
-  // Organizer’s chosen time in USER_TZ, if time is specified and enabled
-  if (userSlotUtc) {
-    const userScore = scoreSlot(cities, userSlotUtc, lengthMinutes);
-    const existing = auto.find(
-      s => Math.abs(s.startUtc.getTime() - userSlotUtc.getTime()) < 60 * 1000
+    const timeValue = `${pad2(hour)}:${pad2(baseMinute)}`;
+    const resolution = requireMeetingTime().resolveWallTime(
+      settings.dateValue,
+      timeValue,
+      settings.referenceZone
     );
 
+    if (resolution.status === "valid") {
+      candidates.add(resolution.instantMs);
+    } else if (resolution.status === "ambiguous") {
+      for (const choice of resolution.choices) candidates.add(choice.instantMs);
+    }
+  }
+
+  return [...candidates].sort((a, b) => a - b);
+}
+
+function buildMeetingModel(cities, settings, proposedInstantMs) {
+  const candidateInstants = getAutomaticCandidateInstants(settings);
+  const searchSlots = candidateInstants.map(instantMs => {
+    const startUtc = new Date(instantMs);
+    return {
+      startMs: instantMs,
+      startUtc,
+      score: scoreSlot(cities, startUtc, settings.lengthMinutes),
+      isUserProposed: false
+    };
+  });
+
+  searchSlots.sort((a, b) => a.score - b.score);
+  const options = searchSlots.slice(0, 2).map(slot => ({ ...slot }));
+
+  if (proposedInstantMs != null) {
+    const existing = options.find(slot => slot.startMs === proposedInstantMs);
     if (existing) {
       existing.isUserProposed = true;
     } else {
-      auto.push({
-        startUtc: userSlotUtc,
-        score: userScore,
+      const startUtc = new Date(proposedInstantMs);
+      options.push({
+        startMs: proposedInstantMs,
+        startUtc,
+        score: scoreSlot(cities, startUtc, settings.lengthMinutes),
         isUserProposed: true
       });
     }
   }
 
-  return { slots: auto, lengthMinutes };
+  const referenceDateUtc = new Date(
+    Date.UTC(
+      settings.dateInfo.year,
+      settings.dateInfo.month - 1,
+      settings.dateInfo.day
+    )
+  );
+  const dstMap = {};
+  cities.forEach(city => {
+    const dst = getDstStatus(city, referenceDateUtc);
+    if (dst) dstMap[city.slug] = dst;
+  });
+
+  const optionsModel = options.map((slot, index) => ({
+    letter: String.fromCharCode(65 + index),
+    startMs: slot.startMs,
+    endMs: slot.startMs + settings.lengthMinutes * 60 * 1000,
+    score: slot.score,
+    isUserProposed: slot.isUserProposed,
+    cities: cities.map(city => {
+      const timing = requireMeetingTime().describeMeetingInZone(
+        slot.startMs,
+        settings.lengthMinutes,
+        city.tz
+      );
+      return {
+        city,
+        timing,
+        category: classifyHour(timing.start.hour),
+        dst: dstMap[city.slug] || null
+      };
+    })
+  }));
+
+  return {
+    referenceZone: settings.referenceZone,
+    dateValue: settings.dateValue,
+    lengthMinutes: settings.lengthMinutes,
+    ruleVersion: requireTimeZoneRules().getRuleMetadata().release,
+    options: optionsModel
+  };
 }
 
 // 9. Card visibility
@@ -784,15 +862,21 @@ function renderCitiesTable() {
     return;
   }
 
+  const settings = getMeetingSettings();
+  const referenceInstant = getReferencePreviewInstant(settings);
+  const rules = requireTimeZoneRules();
+
   citiesInPoll.forEach(city => {
     const tr = document.createElement("tr");
 
     // Time zone (primary) with current UTC offset
     const tdTz = document.createElement("td");
-    const rules = requireTimeZoneRules();
-    const referenceInstant = Date.now();
-    const offsetLabel = formatOffsetLabel(rules.offsetAt(referenceInstant, city.tz));
-    tdTz.textContent = `${city.tz} (${offsetLabel})`;
+    if (referenceInstant == null) {
+      tdTz.textContent = city.tz;
+    } else {
+      const offsetLabel = formatOffsetLabel(rules.offsetAt(referenceInstant, city.tz));
+      tdTz.textContent = `${city.tz} (${offsetLabel})`;
+    }
     tr.appendChild(tdTz);
 
     // Example city name (secondary)
@@ -807,7 +891,10 @@ function renderCitiesTable() {
 
     // DST info
     const tdDst = document.createElement("td");
-    tdDst.textContent = rules.isDstAt(referenceInstant, city.tz) ? "Yes" : "No";
+    tdDst.textContent =
+      referenceInstant == null
+        ? "Unavailable"
+        : (rules.isDstAt(referenceInstant, city.tz) ? "Yes" : "No");
     tr.appendChild(tdDst);
 
     // People with +/- buttons
@@ -869,16 +956,27 @@ function renderCitiesTable() {
 
 // 11. Suggestions + Markdown
 
+function formatUtcTimestamp(instantMs) {
+  const date = new Date(instantMs);
+  return `${date.getUTCFullYear()}-${pad2(date.getUTCMonth() + 1)}-${pad2(date.getUTCDate())} ${pad2(date.getUTCHours())}:${pad2(date.getUTCMinutes())} UTC`;
+}
+
+function renderMeetingFailure(message, settings, invalidFieldId = null) {
+  const container = document.getElementById("suggestionsContainer");
+  const markdownOutput = document.getElementById("markdownOutput");
+  if (container) container.textContent = message;
+  if (markdownOutput) markdownOutput.value = "";
+  showMeetingTimeError(message, invalidFieldId);
+  updateFoldChoiceUI(null, settings);
+  updateReferenceTimeLabel(settings, null);
+}
+
 function renderSuggestions() {
   try {
     renderSuggestionsNow();
   } catch (error) {
-    if (timeZoneRules && error instanceof timeZoneRules.TimezoneRuleError) {
-      const container = document.getElementById("suggestionsContainer");
-      const markdownOutput = document.getElementById("markdownOutput");
-      if (container) container.textContent = error.message;
-      if (markdownOutput) markdownOutput.value = "";
-      showError(error.message);
+    if (meetingTime && meetingTime.isMeetingTimeError(error)) {
+      renderMeetingFailure(error.message, getMeetingSettings());
       return;
     }
     throw error;
@@ -890,6 +988,74 @@ function renderSuggestionsNow() {
   const mdEl = document.getElementById("markdownOutput");
   if (!container || !mdEl) return;
 
+  clearMeetingTimeError();
+  const settings = getMeetingSettings();
+
+  if (!settings.dateInfo) {
+    renderMeetingFailure("Choose a valid meeting date.", settings, "dateInput");
+    return;
+  }
+
+  try {
+    requireMeetingTime().getReferenceDateSample(
+      settings.dateValue,
+      settings.referenceZone
+    );
+  } catch (error) {
+    if (meetingTime.isMeetingTimeError(error)) {
+      renderMeetingFailure(error.message, settings, "dateInput");
+      return;
+    }
+    throw error;
+  }
+
+  let resolution = null;
+  if (settings.timeEnabled && settings.timeValue) {
+    try {
+      resolution = requireMeetingTime().resolveWallTime(
+        settings.dateValue,
+        settings.timeValue,
+        settings.referenceZone
+      );
+    } catch (error) {
+      if (meetingTime.isMeetingTimeError(error)) {
+        renderMeetingFailure(error.message, settings, "timeInput");
+        return;
+      }
+      throw error;
+    }
+  }
+
+  updateFoldChoiceUI(resolution, settings);
+  updateReferenceTimeLabel(settings, resolution);
+
+  let proposedInstantMs = null;
+  if (resolution?.status === "valid") {
+    proposedInstantMs = resolution.instantMs;
+  } else if (resolution?.status === "ambiguous") {
+    const chosen = resolution.choices.find(
+      choice => choice.instantMs === selectedFoldInstantMs
+    );
+    if (chosen) {
+      proposedInstantMs = chosen.instantMs;
+    } else {
+      showMeetingTimeError(
+        "This local time occurs twice. Choose the earlier or later occurrence above, or uncheck Add a proposed time.",
+        "timeInput"
+      );
+    }
+  } else if (resolution?.status === "nonexistent") {
+    showMeetingTimeError(
+      `${settings.timeValue} does not exist on ${settings.dateValue} in ${settings.referenceZone}; clocks move forward across that time. Choose another local time.`,
+      "timeInput"
+    );
+  } else if (resolution?.status === "out-of-range") {
+    showMeetingTimeError(
+      "The proposed time is outside the supported 1970–2100 UTC time-zone rule range.",
+      "timeInput"
+    );
+  }
+
   if (citiesInPoll.length < 2) {
     container.textContent = "Add at least two time zones to see suggestions.";
     mdEl.value = "";
@@ -897,175 +1063,101 @@ function renderSuggestionsNow() {
     return;
   }
 
-  const { slots, lengthMinutes } = generateSuggestions(citiesInPoll);
-  if (!slots.length) {
+  const model = buildMeetingModel(citiesInPoll, settings, proposedInstantMs);
+  if (!model.options.length) {
     container.textContent = "No suggestions found.";
     mdEl.value = "";
     return;
   }
 
-  // Determine reference date for DST logic:
-  // - If a date is chosen, use that date.
-  // - Otherwise use "today".
-  const { dateInfo } = parseDateTimeSettings();
-  const hasDate = !!dateInfo;
-  let referenceDateUtc;
-  if (hasDate) {
-    referenceDateUtc = new Date(Date.UTC(dateInfo.year, dateInfo.month - 1, dateInfo.day));
-  } else {
-    referenceDateUtc = new Date();
-  }
+  renderSuggestionHtml(container, model);
+  generateMarkdown(model);
+  renderMap();
+}
 
-  // Precompute DST status for each city
-  const dstMap = {};
-  citiesInPoll.forEach(city => {
-    const dst = getDstStatus(city, referenceDateUtc);
-    if (dst) {
-      dstMap[city.slug] = dst;
-    }
-  });
+function renderSuggestionHtml(container, model) {
+  let html = `<p class="small">Meeting date: ${model.dateValue} in ${model.referenceZone}. Time zone rules: IANA ${model.ruleVersion}.</p>`;
 
-  // If no date is chosen, only show time; if date is chosen, show date+time.
-  const fmtUtc = date => {
-    const timeStr = `${pad2(date.getUTCHours())}:${pad2(date.getUTCMinutes())} UTC`;
-    if (!hasDate) {
-      return timeStr;
-    }
-    return `${date.getUTCFullYear()}-${pad2(date.getUTCMonth() + 1)}-${pad2(date.getUTCDate())} ${timeStr}`;
+  const badges = {
+    good: { className: "badge-good", text: "within 09:00-17:00" },
+    ok: { className: "badge-ok", text: "early/late but reasonable" },
+    poor: { className: "badge-bad", text: "quite painful" },
+    terrible: { className: "badge-bad", text: "night hours" }
   };
 
-  let html = "";
-  slots.forEach((slot, idx) => {
-    const optLabel = String.fromCharCode(65 + idx);
-    const extra = slot.isUserProposed ? " (organizer's chosen time)" : "";
-    html += `<h3>Option ${optLabel}${extra} (score ${slot.score})</h3>`;
+  for (const option of model.options) {
+    const extra = option.isUserProposed ? " (organizer's chosen time)" : "";
+    html += `<h3>Option ${option.letter}${extra} (score ${option.score})</h3>`;
+    html += `<div class="small">Start: ${formatUtcTimestamp(option.startMs)}; length ${model.lengthMinutes} minutes.</div>`;
+    html += `<table><thead><tr><th>City</th><th>Local date and time (offset)</th><th>People</th><th>Comment</th></tr></thead><tbody>`;
 
-    if (hasDate) {
-      html += `<div class="small">Start: ${fmtUtc(slot.startUtc)}; length ${lengthMinutes} minutes.</div>`;
-    } else {
-      // You explicitly did not want a synthetic date here.
-      html += `<div class="small">Length: ${lengthMinutes} minutes.</div>`;
-    }
-
-    html += `<table><thead><tr><th>City</th><th>Local time</th><th>People</th><th>Comment</th></tr></thead><tbody>`;
-
-    citiesInPoll.forEach(city => {
-      const rng24 = formatLocalRange24(city, slot.startUtc, lengthMinutes);
-      const lt = localTimeParts(slot.startUtc, city.tz);
-      const hour = lt.hour;
-      const cat = classifyHour(hour);
-
-      let badgeClass = "badge-bad";
-      let badgeText = "awkward hours";
-      if (cat === "good") {
-        badgeClass = "badge-good";
-        badgeText = "within 09:00-17:00";
-      } else if (cat === "ok") {
-        badgeClass = "badge-ok";
-        badgeText = "early/late but reasonable";
-      } else if (cat === "poor") {
-        badgeClass = "badge-bad";
-        badgeText = "quite painful";
-      } else {
-        badgeClass = "badge-bad";
-        badgeText = "night hours";
-      }
-
-      const dst = dstMap[city.slug];
+    for (const entry of option.cities) {
+      const badge = badges[entry.category] || badges.terrible;
       let extraNote = "";
-      if (dst && dst.observes) {
-        if (dst.firstWeekAfter) {
+      if (entry.dst && entry.dst.observes) {
+        if (entry.dst.firstWeekAfter) {
           extraNote = " <strong>This is in the first week after a daylight-saving change.</strong>";
-        } else if (dst.upcoming) {
+        } else if (entry.dst.upcoming) {
           extraNote = " Upcoming daylight-saving change within about a month.";
         }
       }
 
       html += `<tr>
-        <td>${city.name}</td>
-        <td>${rng24}</td>
-        <td>${city.people}</td>
-        <td><span class="badge ${badgeClass}">${badgeText}</span>${extraNote}</td>
+        <td>${entry.city.name}</td>
+        <td>${requireMeetingTime().formatLocalRange(entry.timing)}</td>
+        <td>${entry.city.people}</td>
+        <td><span class="badge ${badge.className}">${badge.text}</span>${extraNote}</td>
       </tr>`;
-    });
+    }
 
-    html += `</tbody></table>`;
-  });
+    html += "</tbody></table>";
+  }
 
   container.innerHTML = html;
-  generateMarkdown(slots, lengthMinutes, referenceDateUtc);
-  clearError();
-  renderMap();
 }
 
-function generateMarkdown(slots, lengthMinutes, referenceDateUtc) {
+function generateMarkdown(model) {
   const mdEl = document.getElementById("markdownOutput");
   if (!mdEl) return;
 
-  // Determine whether a date was chosen.
-  const { dateInfo } = parseDateTimeSettings();
-  const hasDate = !!dateInfo;
+  let md = "We are trying to schedule a call. Here are the proposed options:\n\n";
+  md += `Meeting date: ${model.dateValue} in ${model.referenceZone}. Time zone rules: IANA ${model.ruleVersion}.\n\n`;
 
-  // If referenceDateUtc was not passed (defensive), recompute
-  if (!referenceDateUtc) {
-    if (hasDate) {
-      referenceDateUtc = new Date(Date.UTC(dateInfo.year, dateInfo.month - 1, dateInfo.day));
-    } else {
-      referenceDateUtc = new Date();
-    }
-  }
+  model.options.forEach((option, idx) => {
+    const extra = option.isUserProposed ? " (organizer's chosen time)" : "";
+    md += `${idx + 1}. **Option ${option.letter}${extra}**: ${formatUtcTimestamp(option.startMs)} (${model.lengthMinutes} minutes)\n`;
 
-  // Helper: date+time when date is chosen, otherwise just time
-  const fmtUtc = date => {
-    const timeStr = `${pad2(date.getUTCHours())}:${pad2(date.getUTCMinutes())} UTC`;
-    if (!hasDate) {
-      return timeStr;
-    }
-    return `${date.getUTCFullYear()}-${pad2(date.getUTCMonth() + 1)}-${pad2(date.getUTCDate())} ${timeStr}`;
-  };
+    for (const entry of option.cities) {
+      const city = entry.city;
+      let line = `   - ${city.name}: ${requireMeetingTime().formatLocalRange(entry.timing, { include12Hour: true })}`;
 
-  let md = "";
-  md += "We are trying to schedule a call. Here are the proposed options:\n\n";
-
-  slots.forEach((slot, idx) => {
-    const optLabel = String.fromCharCode(65 + idx);
-    const extra = slot.isUserProposed ? " (organizer's chosen time)" : "";
-    md += `${idx + 1}. **Option ${optLabel}${extra}**: ${fmtUtc(slot.startUtc)} (${lengthMinutes} minutes)\n`;
-
-    citiesInPoll.forEach(city => {
-      const rng = formatLocalRange24and12(city, slot.startUtc, lengthMinutes);
-      const dst = getDstStatus(city, referenceDateUtc);
-
-      let line = `   - ${city.name}: ${rng}`;
-
-      // Always include DST info for DST-observing cities
-      if (dst && dst.observes) {
-        if (dst.transitionDates && dst.transitionDates.length) {
-          const dateStr = dst.transitionDates
-            .map(d => formatLocalDate(city, d))
+      if (entry.dst && entry.dst.observes) {
+        if (entry.dst.transitionDates && entry.dst.transitionDates.length) {
+          const dateStr = entry.dst.transitionDates
+            .map(date => formatLocalDate(city, date))
             .join(" & ");
           line += ` - Clock changes: ${dateStr}`;
         } else {
           line += " - Daylight saving time is in effect this year";
         }
 
-        if (dst.firstWeekAfter) {
+        if (entry.dst.firstWeekAfter) {
           line += " **This is in the first week after a daylight-saving change.**";
-        } else if (dst.upcoming) {
+        } else if (entry.dst.upcoming) {
           line += " _(Upcoming daylight-saving change within about a month.)_";
         }
       }
 
       md += line + "\n";
-    });
+    }
 
     md += "\n";
   });
+
   md += "Please vote by reacting to this comment:\n";
-  slots.forEach((slot, idx) => {
-    const optLabel = String.fromCharCode(65 + idx);
+  model.options.forEach((option, idx) => {
     const icon = idx === 0 ? "❤️" : idx === 1 ? "🚀" : "👀";
-    md += `- ${icon} for Option ${optLabel}\n`;
+    md += `- ${icon} for Option ${option.letter}\n`;
   });
 
   md += "\n";
@@ -1088,7 +1180,8 @@ params: {
   date: (document.getElementById("dateInput") || {}).value || "",
   timeEnabled: !!(document.getElementById("timeEnabled") && document.getElementById("timeEnabled").checked),
   time: (document.getElementById("timeInput") || {}).value || "",
-  length: (document.getElementById("lengthInput") || {}).value || ""
+  length: (document.getElementById("lengthInput") || {}).value || "",
+  referenceZone: getReferenceZone()
 }
     };
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -1132,14 +1225,22 @@ function loadStateFromStorageIfNeeded() {
       const lenEl  = document.getElementById("lengthInput");
       const timeCb = document.getElementById("timeEnabled");
       const timeRow = document.getElementById("timeInputRow");
+      const zoneEl = document.getElementById("referenceZoneInput");
 
       if (p.date && dateEl)   dateEl.value = p.date;
       if (typeof p.timeEnabled === "boolean" && timeCb && timeRow) {
         timeCb.checked = p.timeEnabled;
-        timeRow.style.display = p.timeEnabled ? "block" : "none";
+        timeRow.hidden = !p.timeEnabled;
       }
       if (p.time && timeEl)   timeEl.value = p.time;
       if (p.length && lenEl)  lenEl.value = p.length;
+      if (
+        p.referenceZone &&
+        zoneEl &&
+        [...zoneEl.options].some(option => option.value === p.referenceZone)
+      ) {
+        zoneEl.value = p.referenceZone;
+      }
     }
 
 
@@ -1173,22 +1274,9 @@ function initEvents() {
   if (timeEnabled && timeInputRow) {
     timeEnabled.addEventListener("change", () => {
       const enabled = timeEnabled.checked;
-      timeInputRow.style.display = enabled ? "block" : "none";
+      timeInputRow.hidden = !enabled;
 
-      if (enabled) {
-        // Make sure organizer's timezone is represented
-        const added = ensureOrganizerCityPresent();
-        if (added) {
-          renderCitiesTable();
-        }
-
-        // Set default time when the user turns it on
-        defaultTimeToLocalNow();
-      } else {
-        const timeEl = document.getElementById("timeInput");
-        if (timeEl) timeEl.value = "";
-      }
-
+      renderCitiesTable();
       renderSuggestions();
       saveStateToStorage();
     });
@@ -1206,10 +1294,12 @@ function initEvents() {
   }
 
   // Save meeting parameters on change
-  ["dateInput", "timeInput", "lengthInput"].forEach(id => {
+  ["dateInput", "timeInput", "lengthInput", "referenceZoneInput"].forEach(id => {
     const el = document.getElementById(id);
     if (!el) return;
     el.addEventListener("change", () => {
+      if (id === "referenceZoneInput") clearError();
+      renderCitiesTable();
       renderSuggestions();
       saveStateToStorage();
     });
@@ -1221,28 +1311,6 @@ function initEvents() {
     renderSuggestions();
     saveStateToStorage();
   });
-}
-
-// Set default time input to user's current local time rounded to the nearest hour
-function defaultTimeToLocalNow() {
-  const timeEl = document.getElementById("timeInput");
-  if (!timeEl) return;
-
-  const cb = document.getElementById("timeEnabled");
-  if (cb && !cb.checked) return; // do nothing if the user hasn't enabled time
-
-  if (timeEl.value) return; // respect stored value
-
-  const now = new Date();
-  let hour = now.getHours();
-  const mins = now.getMinutes();
-
-  if (mins >= 30) {
-    hour = (hour + 1) % 24;
-  }
-
-  const hh = pad2(hour);
-  timeEl.value = `${hh}:00`;
 }
 
 // 14. Map
@@ -1334,15 +1402,17 @@ async function init() {
 
   try {
     timeZoneRules = await import("./src/timezone-rules.js");
+    meetingTime = await import("./src/meeting-time.js");
   } catch (error) {
     console.error("Could not load time-zone rules:", error);
     showError(
-      "Time-zone rules could not be loaded. Check that this page is served over HTTP and both src/timezone-rules.js and its data file are available."
+      "Time-zone rules could not be loaded. Check that this page is served over HTTP and the local rule and meeting-time modules are available."
     );
     return;
   }
 
   await loadCitiesJson();
+  populateReferenceTimeZones();
   initEvents();
   
   // Add theme toggle event listener
@@ -1354,34 +1424,18 @@ async function init() {
   initUserTimezoneInfo();
   loadCitiesFromHash();
   loadStateFromStorageIfNeeded();
+  ensureDefaultMeetingDate();
 
   const cityInput = document.getElementById("cityInput");
-
-  if (citiesInPoll.length === 0) {
-    // No hash/state: assume this is a fresh visit. Add organizer's city.
-    const added = ensureOrganizerCityPresent();
-    if (added) {
-      if (cityInput) {
-        // Pre-fill the input with this city name to make it obvious
-        cityInput.value = added.name;
-      }
-    } else {
-      // If we cannot find a city for this timezone, at least suggest it as placeholder
-      const rep = findCityForTimeZone(USER_TZ);
-      if (rep && cityInput) {
-        cityInput.placeholder = rep.name;
-      }
-    }
-  } else {
-    // There are already cities (via hash or saved state).
-    // Just use the local timezone city as a placeholder suggestion, if we can.
-    const rep = findCityForTimeZone(USER_TZ);
-    if (rep && cityInput && !cityInput.placeholder) {
-      cityInput.placeholder = rep.name;
-    }
+  const representative = findCityForTimeZone(getReferenceZone());
+  if (representative && cityInput) {
+    cityInput.placeholder = representative.displayName;
   }
 
-  defaultTimeToLocalNow();
+  const timeCb = document.getElementById("timeEnabled");
+  const timeRow = document.getElementById("timeInputRow");
+  if (timeCb && timeRow) timeRow.hidden = !timeCb.checked;
+
   renderCitiesTable();
   renderSuggestions();
   renderMap();

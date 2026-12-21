@@ -29,10 +29,16 @@ export async function setMeetingParameters(page, { date, time, length } = {}) {
       const dateInput = document.querySelector("#dateInput");
       const timeInput = document.querySelector("#timeInput");
       const lengthInput = document.querySelector("#lengthInput");
+      const timeEnabled = document.querySelector("#timeEnabled");
 
       if (nextDate !== undefined) dateInput.value = nextDate;
       if (nextTime !== undefined) timeInput.value = nextTime;
       if (nextLength !== undefined) lengthInput.value = String(nextLength);
+
+      if (nextTime !== undefined && timeEnabled && !timeEnabled.checked) {
+        timeEnabled.checked = true;
+        timeEnabled.dispatchEvent(new Event("change", { bubbles: true }));
+      }
 
       for (const input of [dateInput, timeInput, lengthInput]) {
         input.dispatchEvent(new Event("change", { bubbles: true }));

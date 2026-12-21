@@ -5,7 +5,8 @@ Captured on 2026-12-20 for the Phase 0 work in
 application-code baseline was `main` at
 `537d4e3ca67f456bc86fd84aba270a34a633b9f5`; GitHub Pages was serving that same
 commit. This document records the test/tooling baseline, not a claim that the
-application's time conversion is correct.
+application's time conversion is correct. It is a point-in-time record from
+before issues #13 and #14 changed the app and test counts.
 
 ## Environment
 
