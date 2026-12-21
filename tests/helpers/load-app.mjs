@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
+import * as timeZoneRules from "../../src/timezone-rules.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const APP_SOURCE = readFileSync(path.join(ROOT, "app.js"), "utf8").replace(
@@ -33,6 +34,7 @@ export function loadApp(hash = "") {
     },
     setTimeout,
     clearTimeout,
+    rulesModule: timeZoneRules,
     window: {
       addEventListener() {},
       location: { hash },
@@ -41,6 +43,7 @@ export function loadApp(hash = "") {
   });
 
   new vm.Script(APP_SOURCE, { filename: "app.js" }).runInContext(context);
+  vm.runInContext("timeZoneRules = rulesModule;", context);
 
   return {
     context,

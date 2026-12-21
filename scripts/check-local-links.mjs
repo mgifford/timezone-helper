@@ -3,7 +3,14 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const SKIP_DIRECTORIES = new Set([".git", ".kittify", "node_modules", "playwright-report", "test-results"]);
+const SKIP_DIRECTORIES = new Set([
+  ".cache",
+  ".git",
+  ".kittify",
+  "node_modules",
+  "playwright-report",
+  "test-results",
+]);
 const LINK_PATTERN = /!?\[[^\]]*\]\(\s*(?:<([^>]+)>|([^\s)]+))(?:\s+["'][^"']*["'])?\s*\)/g;
 const EXTERNAL_PATTERN = /^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i;
 

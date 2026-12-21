@@ -64,26 +64,32 @@ npm run check:docs
 npm run test:unit
 npm run test:data
 npm run test:e2e
+npm run test:timezone
 npm run test:accessibility
 ```
 
 Playwright starts [tests/server.mjs](tests/server.mjs) automatically. It does
 not require a separate server process. The smoke suite checks the initial
 state, explicit city entry, populated suggestions and Markdown, and local
-assets under the subpath. The accessibility suite records axe results,
-browser/dependency versions, and screenshots/traces in `test-results.json` and
-`playwright-report/`; failures may add screenshots, videos, and traces under
-`test-results/`.
+assets under the subpath. The time-zone suite checks the pinned 2026f fixture
+matrix, stale-`Intl` isolation, range errors, and missing-rule data. The
+accessibility suite records axe results, browser/dependency versions, and
+screenshots/traces in `test-results.json` and `playwright-report/`; failures
+may add screenshots, videos, and traces under `test-results/`.
 
-## Updating the city data
+## Updating the data
 
-Follow [data/PROVENANCE.md](data/PROVENANCE.md) and update
-[data/metadata.json](data/metadata.json) with the dataset whenever entries
-change. The reproducible generator and pinned IANA rule engine are not present
-yet; that work is tracked in
-[issue #13](https://github.com/mgifford/timezone-helper/issues/13).
+Offsets and DST state come from pinned, generated IANA rules, not from the city
+file's `observesDst` field or the browser's `Intl` data. To regenerate the
+rules (requires network, `tar`, `make`, and a C compiler), use
+`npm run tz:build` and follow
+[docs/TIMEZONE_RULES.md](docs/TIMEZONE_RULES.md). That document records the
+release, checksums, bounds, size, API, and update procedure.
 
-Run `npm run test:data` after a data change. It checks metadata counts, required
+City geography is separate. Follow
+[data/PROVENANCE.md](data/PROVENANCE.md) and update
+[data/metadata.json](data/metadata.json) whenever city entries change. Run
+`npm run test:data` after a data change; it checks metadata counts, required
 fields, bounded coordinates, aliases, and unique stable city labels/slugs.
 
 ## Known limitations
@@ -99,8 +105,8 @@ dates with an official source and read the accessibility limitations in
 
 - **City autocomplete is empty:** check the browser console and confirm
   `data/timezones-complete.json` is reachable from the page.
-- **Times look wrong around a daylight-saving change:** browser time-zone data
-  and the current transition handling are not reliable enough for this case.
-  See [issue #14](https://github.com/mgifford/timezone-helper/issues/14).
+- **Times look wrong around a daylight-saving change:** offsets now come from
+  the pinned rule data, but wall-time ambiguity and date handling still have
+  known bugs. See [issue #14](https://github.com/mgifford/timezone-helper/issues/14).
 - **GitHub Pages shows a 404:** confirm Pages is configured to deploy the
   repository root from the default branch.

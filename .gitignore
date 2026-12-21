@@ -1,6 +1,9 @@
 # Dependencies
 node_modules/
 
+# Downloaded build inputs (the generated runtime data is committed)
+.cache/
+
 # Test results
 playwright-report/
 test-results/

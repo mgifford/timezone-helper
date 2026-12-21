@@ -1,7 +1,22 @@
 {
   "dataFile": "timezones-complete.json",
-  "tzdbVersion": "unknown – see PROVENANCE.md for how to determine and update this",
-  "generatedAt": "unknown – update when regenerating the data file",
+  "geographyGeneratedAt": "unknown – city-source generation date is not recorded",
+  "tzdbVersion": "2026f",
+  "tzdbReleaseDate": "2026-10-27",
+  "tzdbReleaseCommit": "a6cb1a1cebcc96269a02b25323c1a9424e3349a8",
+  "rulesDataFile": "src/timezone-rules-data.js",
+  "rulesGeneratedAt": "2026-12-21",
+  "rulesSupportedFrom": "1970-01-01T00:00:00.000Z",
+  "rulesSupportedTo": "2101-01-01T00:00:00.000Z",
+  "rulesSourceUrls": [
+    "https://data.iana.org/time-zones/releases/tzdata2026f.tar.gz",
+    "https://data.iana.org/time-zones/releases/tzcode2026f.tar.gz"
+  ],
+  "rulesSourceSha512": {
+    "tzdata": "26189803c8b3e903dcc467404e2feefb7d190cb1870249a23577ce31e9dcbf187e4704e0b45c8d1366d1c501bb5b53a2e80f8e2828b2163be15e532f6acab52d",
+    "tzcode": "eefcea60c37857214e1eba768d1bbd096de2a8f5afc9a776555552922cc174b32892d7442097b699b77efcba4d85649ed7d13e752ffdbcaad1050749c6c7b5aa"
+  },
+  "rulesGenerator": "scripts/build-timezone-rules.mjs",
   "sourceUrls": [
     "https://www.iana.org/time-zones",
     "https://www.geonames.org/export/",
@@ -9,5 +24,5 @@
   ],
   "entryCount": 2460,
   "uniqueTimezoneIdentifiers": 327,
-  "notes": "Pre-processed city list with IANA timezone identifiers, country codes, lat/lon and DST flags. See PROVENANCE.md for update instructions and validation checklist."
+  "notes": "Pre-processed city geography with IANA identifiers, countries and coordinates. Deterministic offset rules are compiled separately from the pinned IANA 2026f release. See PROVENANCE.md for regeneration and validation instructions."
 }

@@ -43,3 +43,25 @@ test("local range formatting labels a UTC date rollover", () => {
     "23:30-00:30 (11:30pm-12:30am) (different day)",
   );
 });
+
+test("clock-change warnings ignore offset-neutral DST state changes", () => {
+  const app = loadApp();
+  const status = app.evaluateJson(
+    'getDstStatus({ tz: "America/Vancouver" }, new Date("2026-10-15T00:00:00Z"))',
+  );
+
+  assert.equal(status.observes, true);
+  assert.equal(status.upcoming, false);
+  assert.deepEqual(status.transitionDates, ["2026-03-08T10:00:00.000Z"]);
+});
+
+test("transition dates are formatted in the city's local calendar", () => {
+  const app = loadApp();
+
+  assert.equal(
+    app.evaluate(
+      'formatLocalDate({ tz: "Australia/Lord_Howe" }, new Date("2026-10-03T15:30:00Z"))',
+    ),
+    "2026-10-04",
+  );
+});

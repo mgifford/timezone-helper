@@ -107,6 +107,11 @@ The project includes automated quality checks via GitHub Actions that run on all
 - Exercises initialization, explicit city entry, populated suggestions, Markdown, and local assets
 - Covers Chromium, Firefox, desktop WebKit, and mobile Chrome/Safari profiles
 
+**Time-zone Rule Tests:**
+- Uses bundled transitions compiled from a pinned IANA release rather than browser offset data
+- Checks independent fixtures, aliases, no-rollback cases, range errors, stale-`Intl` isolation, and missing-rule errors
+- Source checksums, supported bounds, size, and regeneration steps are in `docs/TIMEZONE_RULES.md`
+
 **Accessibility Testing:**
 - Runs automated WCAG 2.2 A/AA-targeted checks using Playwright + axe-core
 - Scans initial, populated, light, dark, and mobile states with a fixed clock/timezone
@@ -132,6 +137,7 @@ npm run validate:html        # HTML only
 npm run test:unit            # Helper unit tests only
 npm run test:data            # City-data invariants and known-defect inventory
 npm run test:e2e             # Browser smoke tests only
+npm run test:timezone        # Pinned time-zone rules in browsers
 npm run test:accessibility   # Accessibility and preference-state scans only
 npm run security:check       # Security only
 npm run check:docs           # Local Markdown link check

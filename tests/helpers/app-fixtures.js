@@ -17,8 +17,8 @@ export async function waitForCityData(page) {
   });
 }
 
-export async function openApp(page, { url = APP_URL } = {}) {
-  await page.clock.install({ time: new Date(TEST_TIME) });
+export async function openApp(page, { url = APP_URL, time = TEST_TIME } = {}) {
+  await page.clock.install({ time: new Date(time) });
   await page.goto(url, { waitUntil: "domcontentloaded" });
   await waitForCityData(page);
 }
