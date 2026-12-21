@@ -58,7 +58,7 @@ Individual commands:
 | `npm run test:state` | Versioned link round-trips across browser timezones, legacy defaults, zero counts, state precedence, optional/corrupt/denied storage, copy status, focus, and history navigation |
 | `npm run test:scoring` | Full-day quarter-hour candidate coverage, DST handling, burden explanations, disadvantaged-city text, and proposed-time deduplication |
 | `npm run test:timezone` | Pinned 2026f fixtures in each browser, stale-`Intl` isolation, range errors, gap/fold resolution, reference-zone dates, and local date/offset output |
-| `npm run test:accessibility` | Axe scans and semantic checks in initial, populated, light, dark, and mobile states |
+| `npm run test:accessibility` | Axe scans in initial, populated light/dark, mobile, city-error, empty, gap/fold, missing-data, clipboard-failure, contrast-more, and forced-colors states; theme preference, reduced-motion, contrast-token, keyboard-journey, and Tab-order checks |
 | `npm run tz:verify` | Rebuilds the 2026f rules with the pinned `zic` and fails if the committed generated file differs |
 | `npm run security:check` | Python tracking/resource checks plus the Node source security scan |
 | `npm run quality:all` | All non-security-script failures plus `security:check`; excludes the CI-only reporting wrapper |
@@ -102,18 +102,18 @@ reader, zoom, forced-colors, reduced-motion, and preference testing.
 The suite is a starting baseline, not a finished audit:
 
 - The accessibility scans use one browser engine at a time and do not simulate
-  assistive technology speech or a complete keyboard journey.
+  assistive technology speech. Automated keyboard checks do not replace manual
+  keyboard and screen-reader testing.
 - The mobile axe baseline covers the initial page at 375×667; the participant
-  suite adds 320px reflow checks for initial and populated states. Full zoom
-  and assistive-technology coverage remain part of issue #17.
+  and comparison suites add 320px and 200% text-size reflow checks. Real
+  browser zoom and assistive-technology coverage remain manual.
 - Axe checks a subset of WCAG and does not decide every requirement.
 - Wall-time, date resolution, full-day search, and interval scoring are covered
   by the meeting-time and scoring tests. Work-hour policy configuration and
   recurring-call rotation remain future enhancements.
 - The time-zone rule fixtures cover the documented 1970–2100 interval; an
   out-of-range or missing rule source is an error until new data is generated.
-- City entry is covered by the explicit-add participant suite; the remaining
-  broader interaction/accessibility work stays with issue #17.
+- City entry is covered by the explicit-add participant suite.
 - Comparison-table semantics and reflow are covered by the comparison suite;
   real screen-reader row/column navigation remains a required manual check.
 

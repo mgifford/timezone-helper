@@ -50,6 +50,10 @@ test("blur and typing do not add a city; Add city and Enter do", async ({
   const paris = page.locator("#citiesTable tbody tr").filter({ hasText: "Paris" });
 
   await input.fill("Paris, FR");
+  await input.press("ArrowDown");
+  await input.press("Escape");
+  await expect(paris).toHaveCount(0);
+  await expect(input).toHaveValue("Paris, FR");
   await input.dispatchEvent("change");
   await input.press("Tab");
   await expect(paris).toHaveCount(0);
@@ -61,6 +65,9 @@ test("blur and typing do not add a city; Add city and Enter do", async ({
   await page.getByRole("button", { name: "Add city" }).click();
   await expect(paris).toHaveCount(1);
   await expect(input).toHaveValue("");
+  await expect(page.locator("#actionStatus")).toHaveText(
+    "Paris, France added with 1 participant.",
+  );
 
   await input.fill("Ottawa, CA");
   await input.press("Enter");
@@ -68,6 +75,9 @@ test("blur and typing do not add a city; Add city and Enter do", async ({
     .toHaveCount(1);
   await expect(page.locator("#citiesTable tbody tr")).toHaveCount(2);
   await expect(input).toHaveValue("");
+  await expect(page.locator("#actionStatus")).toHaveText(
+    "Ottawa, Canada added with 1 participant.",
+  );
 
   await input.fill("Ottawa, CA");
   await input.press("Enter");
@@ -76,6 +86,7 @@ test("blur and typing do not add a city; Add city and Enter do", async ({
   ).toHaveCount(1);
   await expect(page.locator("#addCityError")).toContainText("already");
   await expect(input).toHaveValue("Ottawa, CA");
+  await expect(page.locator("#actionStatus")).toHaveText("");
 });
 
 test("ambiguous and unknown city input stays editable and explains the choices", async ({
@@ -94,12 +105,16 @@ test("ambiguous and unknown city input stays editable and explains the choices",
   );
   await expect(input).toHaveValue("Barcelona");
   await expect(input).toBeFocused();
+  await expect(input).toHaveAttribute("aria-invalid", "true");
+  await expect(input).toHaveAttribute("aria-describedby", /addCityError/);
   await expect(error).toBeVisible();
+  await expect(error).toHaveAttribute("role", "alert");
   await expect(error).toContainText("matches 2 cities");
   await expect(error).toContainText("Barcelona, ES (Europe/Madrid)");
   await expect(error).toContainText("Barcelona, VE (America/Caracas)");
 
   await input.fill("Barcelona, ES");
+  await expect(input).not.toHaveAttribute("aria-invalid", "true");
   await input.press("Enter");
   const barcelona = page
     .locator("#citiesTable tbody tr")
@@ -161,7 +176,7 @@ test("at 320 CSS pixels the theme control is in flow and populated results scrol
   ).toBe(true);
 
   const heading = await page.locator("h1").boundingBox();
-  const theme = await page.locator("#themeToggle").boundingBox();
+  const theme = await page.locator(".theme-picker").boundingBox();
   expect(heading).not.toBeNull();
   expect(theme).not.toBeNull();
   const overlap =
@@ -220,12 +235,14 @@ test("removing rows moves focus through the remaining Remove buttons and back to
   await page.keyboard.press("Space");
 
   await expect(page.locator("#citiesTable tbody tr")).toHaveCount(1);
+  await expect(page.locator("#actionStatus")).toHaveText("Paris, France removed.");
   await expect.poll(() =>
     page.evaluate(() => document.activeElement?.getAttribute("aria-label")),
   ).toMatch(/^Remove Ottawa/);
 
   await page.keyboard.press("Space");
   await expect(page.locator("#cityInput")).toBeFocused();
+  await expect(page.locator("#actionStatus")).toHaveText("Ottawa, Canada removed.");
   await expect(page.locator("#citiesTable tbody tr")).toContainText(
     "No time zones added yet.",
   );

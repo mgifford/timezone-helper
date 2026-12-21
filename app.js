@@ -27,54 +27,63 @@ function detectUserTimezone() {
 const USER_TZ = detectUserTimezone();
 
 // Theme management
-function initTheme() {
-  let storedTheme = null;
+let currentThemePreference = "system";
+
+function readThemePreference() {
   try {
-    storedTheme = localStorage.getItem(THEME_STORAGE_KEY);
+    const stored = localStorage.getItem(THEME_STORAGE_KEY);
+    if (stored === "system" || stored === "light" || stored === "dark") {
+      return stored;
+    }
   } catch {
     // Theme preferences are optional; continue with the system preference.
   }
-  const systemPrefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-  const theme = storedTheme || (systemPrefersDark ? 'dark' : 'light');
-  
-  setTheme(theme);
-  
-  // Listen for system theme changes
-  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
-    let hasStoredTheme = false;
-    try {
-      hasStoredTheme = localStorage.getItem(THEME_STORAGE_KEY) !== null;
-    } catch {
-      // Without storage, keep following the system preference.
-    }
-    if (!hasStoredTheme) {
-      setTheme(e.matches ? 'dark' : 'light');
-    }
-  });
+  return "system";
 }
 
-function setTheme(theme) {
-  document.documentElement.setAttribute('data-theme', theme);
-  const themeIcon = document.getElementById('themeIcon');
-  if (themeIcon) {
-    themeIcon.textContent = theme === 'dark' ? '☀️' : '🌙';
-  }
-  const themeToggle = document.getElementById('themeToggle');
-  if (themeToggle) {
-    themeToggle.setAttribute('aria-label', 
-      theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'
-    );
+function applyThemePreference(preference) {
+  const resolvedTheme =
+    preference === "system"
+      ? window.matchMedia("(prefers-color-scheme: dark)").matches
+        ? "dark"
+        : "light"
+      : preference;
+
+  document.documentElement.setAttribute("data-theme", resolvedTheme);
+  document.documentElement.setAttribute("data-theme-preference", preference);
+
+  const themeSelect = document.getElementById("themePreference");
+  if (themeSelect && themeSelect.value !== preference) {
+    themeSelect.value = preference;
   }
 }
 
-function toggleTheme() {
-  const currentTheme = document.documentElement.getAttribute('data-theme');
-  const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
-  setTheme(newTheme);
+function setThemePreference(preference) {
+  currentThemePreference =
+    preference === "system" || preference === "light" || preference === "dark"
+      ? preference
+      : "system";
+  applyThemePreference(currentThemePreference);
+
   try {
-    localStorage.setItem(THEME_STORAGE_KEY, newTheme);
+    localStorage.setItem(THEME_STORAGE_KEY, currentThemePreference);
   } catch {
     // The theme still applies for this page even when storage is denied.
+  }
+}
+
+function initTheme() {
+  currentThemePreference = readThemePreference();
+  applyThemePreference(currentThemePreference);
+
+  const systemTheme = window.matchMedia("(prefers-color-scheme: dark)");
+  const handleSystemThemeChange = () => {
+    if (currentThemePreference === "system") applyThemePreference("system");
+  };
+  if (systemTheme.addEventListener) {
+    systemTheme.addEventListener("change", handleSystemThemeChange);
+  } else if (systemTheme.addListener) {
+    systemTheme.addListener(handleSystemThemeChange);
   }
 }
 
@@ -282,6 +291,11 @@ function setResultsStatus(message) {
   if (el) el.textContent = message;
 }
 
+function setActionStatus(message) {
+  const el = document.getElementById("actionStatus");
+  if (el) el.textContent = message;
+}
+
 function getSelectedFoldOccurrence(settings) {
   if (
     selectedFoldInstantMs === null ||
@@ -441,6 +455,7 @@ function applyMeetingState(state) {
   activeFoldKey = "";
   selectedFoldInstantMs = getFoldInstantForOccurrence(value);
   currentMeetingState = value;
+  setActionStatus("");
   clearMeetingTimeError();
 }
 
@@ -473,6 +488,11 @@ function setAddCityError(message) {
   if (!errEl) return;
   errEl.textContent = message || "";
   errEl.style.display = message ? "block" : "none";
+  const cityInput = document.getElementById("cityInput");
+  if (cityInput) {
+    if (message) cityInput.setAttribute("aria-invalid", "true");
+    else cityInput.removeAttribute("aria-invalid");
+  }
 }
 
 function findCityMatches(queryRaw) {
@@ -505,6 +525,7 @@ function findCityMatches(queryRaw) {
 
 function addCityByName(nameRaw) {
   const name = (nameRaw || "").trim();
+  setActionStatus("");
 
   if (!name) {
     setAddCityError(
@@ -547,6 +568,7 @@ function addCityByName(nameRaw) {
   citiesInPoll.sort((a, b) => b.lon - a.lon);
 
   renderCitiesTable();
+  setActionStatus(`${city.name}, ${city.country} added with 1 participant.`);
   renderSuggestions();
   commitMeetingStateFromControls();
   return true;
@@ -555,9 +577,11 @@ function addCityByName(nameRaw) {
 function removeCity(slug) {
   const index = citiesInPoll.findIndex(c => c.slug === slug);
   if (index < 0) return;
+  const removed = citiesInPoll[index];
 
   citiesInPoll = citiesInPoll.filter(c => c.slug !== slug);
   renderCitiesTable();
+  setActionStatus(`${removed.name}, ${removed.country} removed.`);
   renderSuggestions();
   commitMeetingStateFromControls();
 
@@ -1110,6 +1134,9 @@ function renderCitiesTable() {
 
       city.people = next;
       spanCount.textContent = String(next);
+      setActionStatus(
+        `${city.name} now has ${next} participant${next === 1 ? "" : "s"}.`
+      );
       renderSuggestions();
       commitMeetingStateFromControls();
     };
@@ -2058,10 +2085,11 @@ async function init() {
   populateReferenceTimeZones();
   initEvents();
   
-  // Add theme toggle event listener
-  const themeToggle = document.getElementById('themeToggle');
-  if (themeToggle) {
-    themeToggle.addEventListener('click', toggleTheme);
+  const themePreference = document.getElementById("themePreference");
+  if (themePreference) {
+    themePreference.addEventListener("change", () => {
+      setThemePreference(themePreference.value);
+    });
   }
 
   initUserTimezoneInfo();

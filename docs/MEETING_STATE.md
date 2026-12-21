@@ -97,7 +97,9 @@ permission; an explicit notice explains that saving is now opt-in.
 The checkbox and the `Clear saved settings` button remove the saved state.
 Denied storage, corrupt JSON, invalid saved state, and unknown/duplicate city
 entries are handled without breaking the page and produce visible feedback.
-Theme preference remains separately stored and continues to work as before.
+Theme preference remains separately stored in the same browser. The stored
+value is `system`, `light`, or `dark`; `system` follows the operating-system
+color scheme, and older stored `light`/`dark` choices remain explicit.
 
 ## Updates and navigation
 

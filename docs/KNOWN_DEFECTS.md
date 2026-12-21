@@ -11,9 +11,13 @@ regression test.
 
 | Area | Known behavior | Tracking |
 |---|---|---|
-| Accessibility | Contrast and preference states, some error-association review, and manual AT verification (including comparison-table navigation) remain | [#17](https://github.com/mgifford/timezone-helper/issues/17) |
 | Map | The image and marker overlay use different geometry and may place markers incorrectly | [#5](https://github.com/mgifford/timezone-helper/issues/5) |
 | Maintenance | Weekly IANA release monitoring and automated update PRs are not implemented | [#18](https://github.com/mgifford/timezone-helper/issues/18) |
+
+The automated accessibility review for issue #17 is covered by the regression
+suite, but real screen-reader, zoom, operating-system preference, and mobile
+device verification is still required. The explicit untested matrix is
+recorded in [ACCESSIBILITY.md](../ACCESSIBILITY.md).
 
 ## Baseline verification
 
