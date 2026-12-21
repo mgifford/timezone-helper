@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 import * as meetingTime from "../../src/meeting-time.js";
+import * as meetingState from "../../src/meeting-state.js";
 import * as timeZoneRules from "../../src/timezone-rules.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -37,6 +38,7 @@ export function loadApp(hash = "") {
     clearTimeout,
     rulesModule: timeZoneRules,
     meetingTimeModule: meetingTime,
+    meetingStateModule: meetingState,
     window: {
       addEventListener() {},
       location: { hash },
@@ -47,6 +49,7 @@ export function loadApp(hash = "") {
   new vm.Script(APP_SOURCE, { filename: "app.js" }).runInContext(context);
   vm.runInContext("timeZoneRules = rulesModule;", context);
   vm.runInContext("meetingTime = meetingTimeModule;", context);
+  vm.runInContext("meetingStateModule = meetingStateModule;", context);
 
   return {
     context,

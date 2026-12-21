@@ -305,6 +305,16 @@ textarea:focus-visible {
   margin-top: 0.25rem;
 }
 
+#stateStatus,
+#copyMarkdownStatus {
+  margin: 0.5rem 0 0;
+}
+
+#stateStatus:empty,
+#copyMarkdownStatus:empty {
+  margin: 0;
+}
+
 .muted {
   color: var(--text-muted);
 }

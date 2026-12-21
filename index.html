@@ -40,8 +40,10 @@
     <h1>Global Meeting Time Helper</h1>
   </div>
   <p class="small">
-    Add cities below, then choose an optional date/time and meeting length.  
-    Cities are sorted east to west by longitude. The URL hash is updated so you can share the setup.
+    Add cities below, then choose an optional date/time and meeting length.
+    Cities are sorted east to west by longitude. Your setup is encoded in a
+    shareable meeting link as you make changes; saving it in this browser is
+    optional.
   </p>
 
   <div
@@ -143,6 +145,29 @@
   <p id="timeZoneRulesInfo" class="small muted" style="margin-top:0.4rem;">
     Time zone rules are loading.
   </p>
+  <h3>Share or save this setup</h3>
+  <div class="flex">
+    <div>
+      <button id="copyMeetingLinkBtn" type="button">Copy meeting link</button>
+    </div>
+    <div>
+      <button id="clearSavedStateBtn" type="button">Clear saved settings</button>
+    </div>
+  </div>
+  <div style="margin-top:0.5rem;">
+    <input
+      type="checkbox"
+      id="rememberState"
+      aria-describedby="rememberHelp"
+    >
+    <label for="rememberState">Remember this setup in this browser</label>
+    <div id="rememberHelp" class="small">
+      Optional. When on, this meeting setup is stored in this browser
+      (<code>localStorage</code>) on this device. It is never sent anywhere,
+      and turning it off or clearing saved settings removes it.
+    </div>
+  </div>
+  <p id="stateStatus" class="small" role="status"></p>
   <p class="small muted">
     Times are informational. Verify critical dates, especially around clock changes.
   </p>
@@ -194,6 +219,7 @@
     <textarea id="markdownOutput" readonly></textarea>
     <div style="margin-top:0.5rem;">
       <button id="copyMarkdownBtn" type="button">Copy Markdown</button>
+      <span id="copyMarkdownStatus" class="small" role="status"></span>
     </div>
     <p class="small">
       Paste this into a GitHub issue and use reactions as votes.

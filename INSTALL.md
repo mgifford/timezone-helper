@@ -22,11 +22,13 @@ regression coverage, not a promise of support for every browser.
 - [src/timezone-rules.js](src/timezone-rules.js) – pinned offset/DST-rule API.
 - [src/meeting-time.js](src/meeting-time.js) – wall-time resolution,
   reference-date sampling, and normalized meeting display details.
+- [src/meeting-state.js](src/meeting-state.js) – versioned link schema,
+  validation, legacy decoding, and optional stored-state normalization.
 - [data/timezones-complete.json](data/timezones-complete.json) – city/time-zone
   data with `city`, `tz`, `country`, `countryCode`, `lat`, `lon`,
   `observesDst`, and alias identifiers.
 - [data/metadata.json](data/metadata.json) – dataset counts and provenance.
-- [tests](tests/) – unit, data, smoke, timezone/meeting-time, and accessibility checks.
+- [tests](tests/) – unit, data, smoke, meeting-state, timezone/meeting-time, and accessibility checks.
 - [ACCESSIBILITY.md](ACCESSIBILITY.md) – accessibility target, limitations,
   and manual-test record template.
 - [docs/KNOWN_DEFECTS.md](docs/KNOWN_DEFECTS.md) – defects intentionally left
@@ -67,6 +69,7 @@ npm run check:docs
 npm run test:unit
 npm run test:data
 npm run test:e2e
+npm run test:state
 npm run test:timezone
 npm run test:accessibility
 ```
@@ -74,8 +77,11 @@ npm run test:accessibility
 Playwright starts [tests/server.mjs](tests/server.mjs) automatically. It does
 not require a separate server process. The smoke suite checks the initial
 state, explicit city entry, populated suggestions and Markdown, and local
-assets under the subpath. The time-zone suite checks the pinned 2026f fixture
-matrix, stale-`Intl` isolation, range errors, and missing-rule data. The
+assets under the subpath. The meeting-state suite checks versioned link
+round-trips, legacy defaults, zero counts, storage precedence, denied/corrupt
+storage, copy status, focus, and history navigation. The time-zone suite checks
+the pinned 2026f fixture matrix, stale-`Intl` isolation, range errors, and
+missing-rule data. The
 accessibility suite records axe results, browser/dependency versions, and
 screenshots/traces in `test-results.json` and `playwright-report/`; failures
 may add screenshots, videos, and traces under `test-results/`.

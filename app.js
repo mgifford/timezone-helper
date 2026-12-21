@@ -1,9 +1,12 @@
 // Configuration
 const CITIES_URL = "data/timezones-complete.json";
-const STORAGE_KEY = "global-meeting-helper-v1";
+const STORAGE_KEY = "global-meeting-helper-v2";
+const LEGACY_STORAGE_KEY = "global-meeting-helper-v1";
 const THEME_STORAGE_KEY = "global-meeting-helper-theme";
 let timeZoneRules = null;
 let meetingTime = null;
+let meetingStateModule = null;
+let currentMeetingState = null;
 let activeFoldKey = "";
 let selectedFoldInstantMs = null;
 
@@ -25,7 +28,12 @@ const USER_TZ = detectUserTimezone();
 
 // Theme management
 function initTheme() {
-  const storedTheme = localStorage.getItem(THEME_STORAGE_KEY);
+  let storedTheme = null;
+  try {
+    storedTheme = localStorage.getItem(THEME_STORAGE_KEY);
+  } catch {
+    // Theme preferences are optional; continue with the system preference.
+  }
   const systemPrefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
   const theme = storedTheme || (systemPrefersDark ? 'dark' : 'light');
   
@@ -33,7 +41,13 @@ function initTheme() {
   
   // Listen for system theme changes
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
-    if (!localStorage.getItem(THEME_STORAGE_KEY)) {
+    let hasStoredTheme = false;
+    try {
+      hasStoredTheme = localStorage.getItem(THEME_STORAGE_KEY) !== null;
+    } catch {
+      // Without storage, keep following the system preference.
+    }
+    if (!hasStoredTheme) {
       setTheme(e.matches ? 'dark' : 'light');
     }
   });
@@ -57,7 +71,11 @@ function toggleTheme() {
   const currentTheme = document.documentElement.getAttribute('data-theme');
   const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
   setTheme(newTheme);
-  localStorage.setItem(THEME_STORAGE_KEY, newTheme);
+  try {
+    localStorage.setItem(THEME_STORAGE_KEY, newTheme);
+  } catch {
+    // The theme still applies for this page even when storage is denied.
+  }
 }
 
 // Utility
@@ -77,6 +95,13 @@ function requireMeetingTime() {
     throw new Error("Meeting time helpers are not loaded.");
   }
   return meetingTime;
+}
+
+function requireMeetingState() {
+  if (!meetingStateModule) {
+    throw new Error("Meeting state helpers are not loaded.");
+  }
+  return meetingStateModule;
 }
 
 function formatOffsetLabel(offsetSeconds) {
@@ -240,76 +265,202 @@ function populateCityDatalist() {
   });
 }
 
-// 3. URL hash handling (with weights)
+// 3. Versioned meeting state (URL, storage, and calculations)
 
-function updateHashFromCities() {
-  if (!citiesInPoll.length) {
-    window.location.hash = "";
-    return;
-  }
-
-  const segments = citiesInPoll.map(c => {
-    const people = Number(c.people) || 0;
-    if (people > 1) {
-      return `${c.slug}:${people}`;
-    }
-    return c.slug;
-  });
-
-  const hash = "#/utc/" + segments.join("/");
-  window.location.hash = hash;
+function cityExistsBySlug(slug) {
+  return allCities.some(city => city.slug === slug);
 }
 
-function parseHash() {
-  const hash = window.location.hash || "";
-  const parts = hash.replace(/^#\//, "").split("/").filter(Boolean);
+function formatStateIssues(issues) {
+  return issues.map(item => item.message).join(" ");
+}
 
-  if (!parts.length) {
-    return { reference: "utc", items: [] };
+function setStateStatus(message) {
+  const el = document.getElementById("stateStatus");
+  if (el) el.textContent = message;
+}
+
+function getSelectedFoldOccurrence(settings) {
+  if (
+    selectedFoldInstantMs === null ||
+    !settings.timeEnabled ||
+    !settings.timeValue
+  ) {
+    return null;
   }
 
-  const [reference, ...citySegments] = parts;
+  try {
+    const resolution = requireMeetingTime().resolveWallTime(
+      settings.dateValue,
+      settings.timeValue,
+      settings.referenceZone
+    );
+    if (resolution.status !== "ambiguous") return null;
+    if (resolution.choices[0]?.instantMs === selectedFoldInstantMs) return "earlier";
+    if (resolution.choices[1]?.instantMs === selectedFoldInstantMs) return "later";
+  } catch {
+    // Validation is shown by the meeting form.
+  }
 
-  const items = citySegments.map(seg => {
-    // format: slug or slug:count
-    const [slug, countStr] = seg.split(":");
-    let people = null;
-    if (countStr !== undefined) {
-      const n = parseInt(countStr, 10);
-      if (Number.isFinite(n) && n > 1) {
-        people = n;
-      }
-    }
-    return { slug, people };
+  return null;
+}
+
+function getFoldInstantForOccurrence(state) {
+  if (state.foldOccurrence === null || state.proposedTime === null) return null;
+
+  try {
+    const resolution = requireMeetingTime().resolveWallTime(
+      state.date,
+      state.proposedTime,
+      state.referenceZone
+    );
+    if (resolution.status !== "ambiguous") return null;
+    const index = state.foldOccurrence === "earlier" ? 0 : 1;
+    return resolution.choices[index]?.instantMs ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function validateMeetingStateForRuntime(candidate) {
+  const normalized = requireMeetingState().normalizeMeetingState(candidate, {
+    cityExists: cityExistsBySlug
   });
+  if (!normalized.state) return normalized;
+
+  if (normalized.state.foldOccurrence !== null) {
+    try {
+      const resolution = requireMeetingTime().resolveWallTime(
+        normalized.state.date,
+        normalized.state.proposedTime,
+        normalized.state.referenceZone
+      );
+      if (resolution.status !== "ambiguous") {
+        return {
+          state: null,
+          issues: [
+            {
+              code: "fold-not-applicable",
+              message:
+                "This meeting link chooses a fold occurrence, but that local time is not repeated under the bundled time-zone rules."
+            }
+          ]
+        };
+      }
+    } catch (error) {
+      if (requireMeetingTime().isMeetingTimeError(error)) {
+        return {
+          state: null,
+          issues: [{ code: "invalid-state-time", message: error.message }]
+        };
+      }
+      throw error;
+    }
+  }
+
+  return normalized;
+}
+
+function captureMeetingState() {
+  const settings = getMeetingSettings();
+  const proposedTime =
+    settings.timeEnabled && settings.timeValue ? settings.timeValue : null;
 
   return {
-    reference: reference || "utc",
-    items
+    version: requireMeetingState().STATE_VERSION,
+    referenceZone: settings.referenceZone,
+    date: settings.dateValue,
+    durationMinutes: settings.lengthMinutes,
+    proposedTime,
+    foldOccurrence: getSelectedFoldOccurrence(settings),
+    cities: citiesInPoll.map(city => ({
+      slug: city.slug,
+      people: Number(city.people)
+    })),
+    ruleVersion: requireTimeZoneRules().getRuleMetadata().release
   };
 }
 
-function loadCitiesFromHash() {
-  const { items } = parseHash();
-  const result = [];
+function getValidMeetingStateFromControls() {
+  return validateMeetingStateForRuntime(captureMeetingState());
+}
 
-  for (const item of items) {
-    const base = allCities.find(c => c.slug === item.slug);
-    if (!base) continue;
+function getMeetingSettingsForState(state) {
+  return {
+    dateValue: state.date,
+    dateInfo: meetingTime ? meetingTime.parseDateValue(state.date) : null,
+    timeEnabled: state.proposedTime !== null,
+    timeValue: state.proposedTime ?? "",
+    timeInfo: state.proposedTime && meetingTime
+      ? meetingTime.parseTimeValue(state.proposedTime)
+      : null,
+    lengthMinutes: state.durationMinutes,
+    referenceZone: state.referenceZone
+  };
+}
 
-    const clone = { ...base };
-    if (item.people && item.people > 1) {
-      clone.people = item.people;
-    } else {
-      clone.people = 1;
-    }
+function writeMeetingStateToUrl(state) {
+  const hash = requireMeetingState().serializeMeetingState(state);
+  if (window.location.hash !== hash) {
+    window.history.replaceState(window.history.state, "", hash);
+  }
+  return hash;
+}
 
-    result.push(clone);
+function applyMeetingState(state) {
+  const normalized = validateMeetingStateForRuntime(state);
+  if (!normalized.state) {
+    throw new Error(formatStateIssues(normalized.issues));
   }
 
-  // sort east -> west
-  result.sort((a, b) => b.lon - a.lon);
-  citiesInPoll = result;
+  const value = normalized.state;
+  const zoneEl = document.getElementById("referenceZoneInput");
+  const dateEl = document.getElementById("dateInput");
+  const lengthEl = document.getElementById("lengthInput");
+  const timeCb = document.getElementById("timeEnabled");
+  const timeEl = document.getElementById("timeInput");
+  const timeRow = document.getElementById("timeInputRow");
+
+  if (zoneEl) zoneEl.value = value.referenceZone;
+  if (dateEl) dateEl.value = value.date;
+  if (lengthEl) lengthEl.value = String(value.durationMinutes);
+  if (timeCb) timeCb.checked = value.proposedTime !== null;
+  if (timeEl) timeEl.value = value.proposedTime ?? "";
+  if (timeRow) timeRow.hidden = value.proposedTime === null;
+
+  citiesInPoll = value.cities
+    .map(city => ({
+      ...allCities.find(item => item.slug === city.slug),
+      people: city.people
+    }))
+    .sort((a, b) => b.lon - a.lon);
+
+  activeFoldKey = "";
+  selectedFoldInstantMs = getFoldInstantForOccurrence(value);
+  currentMeetingState = value;
+  clearMeetingTimeError();
+}
+
+function commitMeetingStateFromControls({ clearStatus = true } = {}) {
+  const normalized = getValidMeetingStateFromControls();
+  if (!normalized.state) return null;
+
+  currentMeetingState = normalized.state;
+  writeMeetingStateToUrl(currentMeetingState);
+
+  if (clearStatus) setStateStatus("");
+
+  const remember = document.getElementById("rememberState");
+  if (remember && remember.checked) {
+    if (!storeMeetingState(currentMeetingState)) {
+      remember.checked = false;
+      setStateStatus(
+        "This browser did not allow saving the setup. The current meeting still works in this page."
+      );
+    }
+  }
+
+  return currentMeetingState;
 }
 
 // 4. City add/remove
@@ -353,10 +504,9 @@ function addCityByName(nameRaw) {
   citiesInPoll.push(clone);
   citiesInPoll.sort((a, b) => b.lon - a.lon);
 
-  updateHashFromCities();
   renderCitiesTable();
   renderSuggestions();
-  saveStateToStorage();
+  commitMeetingStateFromControls();
 }
 
 // Auto-add when the user chooses an exact city name from the datalist
@@ -374,18 +524,29 @@ function autoAddCityIfExactMatch(nameRaw) {
   citiesInPoll.push(clone);
   citiesInPoll.sort((a, b) => b.lon - a.lon);
 
-  updateHashFromCities();
   renderCitiesTable();
   renderSuggestions();
-  saveStateToStorage();
+  commitMeetingStateFromControls();
 }
 
 function removeCity(slug) {
+  const index = citiesInPoll.findIndex(c => c.slug === slug);
+  if (index < 0) return;
+
   citiesInPoll = citiesInPoll.filter(c => c.slug !== slug);
-  updateHashFromCities();
   renderCitiesTable();
   renderSuggestions();
-  saveStateToStorage();
+  commitMeetingStateFromControls();
+
+  const nextCity = citiesInPoll[Math.min(index, citiesInPoll.length - 1)];
+  if (nextCity) {
+    const buttons = document.querySelectorAll(
+      '#citiesTable tbody button[data-action="remove"]'
+    );
+    buttons[citiesInPoll.indexOf(nextCity)]?.focus();
+  } else {
+    document.getElementById("cityInput")?.focus();
+  }
 }
 
 // 5. Date / time helpers
@@ -458,13 +619,6 @@ function populateReferenceTimeZones() {
   }
 }
 
-function ensureDefaultMeetingDate() {
-  const dateEl = document.getElementById("dateInput");
-  if (!dateEl || dateEl.value) return;
-
-  dateEl.value = requireMeetingTime().getTodayDateValue(getReferenceZone());
-}
-
 function updateFoldChoiceUI(resolution, settings) {
   const fieldset = document.getElementById("foldChoice");
   const container = document.getElementById("foldChoiceOptions");
@@ -489,7 +643,13 @@ function updateFoldChoiceUI(resolution, settings) {
 
   if (key !== activeFoldKey) {
     activeFoldKey = key;
-    selectedFoldInstantMs = null;
+    if (
+      !resolution.choices.some(
+        choice => choice.instantMs === selectedFoldInstantMs
+      )
+    ) {
+      selectedFoldInstantMs = null;
+    }
     container.replaceChildren();
 
     resolution.choices.forEach((choice, index) => {
@@ -514,7 +674,7 @@ function updateFoldChoiceUI(resolution, settings) {
         selectedFoldInstantMs = choice.instantMs;
         renderSuggestions();
         renderCitiesTable();
-        saveStateToStorage();
+        commitMeetingStateFromControls();
       });
       container.appendChild(label);
     });
@@ -648,7 +808,8 @@ function costForSlot(city, startUtc, meetingMinutes) {
     else if (cat === "poor") raw += 3;
     else raw += 6;
   }
-  const people = Math.max(1, city.people || 1);
+  const people = Number(city.people) || 0;
+  if (people <= 0) return 0;
   return raw * people;
 }
 
@@ -862,7 +1023,7 @@ function renderCitiesTable() {
     return;
   }
 
-  const settings = getMeetingSettings();
+  const settings = getMeetingSettingsForState(captureMeetingState());
   const referenceInstant = getReferencePreviewInstant(settings);
   const rules = requireTimeZoneRules();
 
@@ -903,6 +1064,10 @@ function renderCitiesTable() {
     decBtn.type = "button";
     decBtn.textContent = "−";
     decBtn.className = "people-btn";
+    decBtn.setAttribute(
+      "aria-label",
+      `Decrease participants in ${city.name}, ${city.country}`
+    );
 
     const spanCount = document.createElement("span");
     spanCount.textContent = city.people;
@@ -914,24 +1079,27 @@ function renderCitiesTable() {
     incBtn.type = "button";
     incBtn.textContent = "+";
     incBtn.className = "people-btn";
+    incBtn.setAttribute(
+      "aria-label",
+      `Increase participants in ${city.name}, ${city.country}`
+    );
 
-    decBtn.addEventListener("click", () => {
+    const changePeople = delta => {
       const current = Number(city.people) || 0;
-      city.people = Math.max(0, current - 1);
-      spanCount.textContent = city.people;
-      renderSuggestions();
-      updateHashFromCities();
-      saveStateToStorage();
-    });
+      const next = Math.min(
+        requireMeetingState().MAX_PARTICIPANTS,
+        Math.max(0, current + delta)
+      );
+      if (next === current) return;
 
-    incBtn.addEventListener("click", () => {
-      const current = Number(city.people) || 0;
-      city.people = current + 1;
-      spanCount.textContent = city.people;
+      city.people = next;
+      spanCount.textContent = String(next);
       renderSuggestions();
-      updateHashFromCities();
-      saveStateToStorage();
-    });
+      commitMeetingStateFromControls();
+    };
+
+    decBtn.addEventListener("click", () => changePeople(-1));
+    incBtn.addEventListener("click", () => changePeople(1));
 
     tdPeople.appendChild(decBtn);
     tdPeople.appendChild(spanCount);
@@ -943,6 +1111,9 @@ function renderCitiesTable() {
     const btnRemove = document.createElement("button");
     btnRemove.type = "button";
     btnRemove.textContent = "Remove";
+    btnRemove.dataset.action = "remove";
+    btnRemove.dataset.slug = city.slug;
+    btnRemove.setAttribute("aria-label", `Remove ${city.name}, ${city.country}`);
     btnRemove.addEventListener("click", () => removeCity(city.slug));
     tdRemove.appendChild(btnRemove);
     tr.appendChild(tdRemove);
@@ -989,7 +1160,7 @@ function renderSuggestionsNow() {
   if (!container || !mdEl) return;
 
   clearMeetingTimeError();
-  const settings = getMeetingSettings();
+  const settings = getMeetingSettingsForState(captureMeetingState());
 
   if (!settings.dateInfo) {
     renderMeetingFailure("Choose a valid meeting date.", settings, "dateInput");
@@ -1056,17 +1227,31 @@ function renderSuggestionsNow() {
     );
   }
 
-  if (citiesInPoll.length < 2) {
-    container.textContent = "Add at least two time zones to see suggestions.";
+  const activeCities = citiesInPoll.filter(city => Number(city.people) > 0);
+
+  if (citiesInPoll.length > 0 && activeCities.length === 0) {
+    container.textContent =
+      "All participant counts are zero. Increase a participant count to see suggestions.";
     mdEl.value = "";
     updateCardsVisibility();
+    renderMap();
     return;
   }
 
-  const model = buildMeetingModel(citiesInPoll, settings, proposedInstantMs);
+  if (activeCities.length < 2) {
+    container.textContent =
+      "Add at least two cities with at least one participant to see suggestions.";
+    mdEl.value = "";
+    updateCardsVisibility();
+    renderMap();
+    return;
+  }
+
+  const model = buildMeetingModel(activeCities, settings, proposedInstantMs);
   if (!model.options.length) {
     container.textContent = "No suggestions found.";
     mdEl.value = "";
+    renderMap();
     return;
   }
 
@@ -1161,95 +1346,316 @@ function generateMarkdown(model) {
   });
 
   md += "\n";
-  md += "_Generated by a static GitHub Pages tool. TODO: optional GitHub API integration._\n";
+  md += "_Generated by a static GitHub Pages tool. Meeting details stay in this browser._\n";
 
   mdEl.value = md;
+  const copyStatus = document.getElementById("copyMarkdownStatus");
+  if (copyStatus) copyStatus.textContent = "";
 }
 
-// 12. Local storage
+// 12. Optional local persistence and state loading
 
-function saveStateToStorage() {
-  if (!window.localStorage) return;
+function readStoredMeetingState() {
+  let raw;
   try {
-    const state = {
-      cities: citiesInPoll.map(c => ({
-        slug: c.slug,
-        people: c.people
-      })),
-params: {
-  date: (document.getElementById("dateInput") || {}).value || "",
-  timeEnabled: !!(document.getElementById("timeEnabled") && document.getElementById("timeEnabled").checked),
-  time: (document.getElementById("timeInput") || {}).value || "",
-  length: (document.getElementById("lengthInput") || {}).value || "",
-  referenceZone: getReferenceZone()
-}
+    raw = window.localStorage.getItem(STORAGE_KEY);
+  } catch {
+    return {
+      kind: "unavailable",
+      state: null,
+      issues: [
+        {
+          code: "storage-unavailable",
+          message: "This browser did not allow reading saved settings."
+        }
+      ]
     };
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  } catch (e) {
-    console.warn("Could not save state:", e);
+  }
+
+  if (raw === null) return { kind: "empty", state: null, issues: [] };
+
+  const parsed = requireMeetingState().parseStoredMeetingState(raw, {
+    cityExists: cityExistsBySlug
+  });
+  if (!parsed.state) return { kind: "invalid", state: null, issues: parsed.issues };
+
+  const validated = validateMeetingStateForRuntime(parsed.state);
+  if (!validated.state) {
+    return { kind: "invalid", state: null, issues: validated.issues };
+  }
+  return { kind: "valid", state: validated.state, issues: [] };
+}
+
+function hasLegacyStoredState() {
+  try {
+    return window.localStorage.getItem(LEGACY_STORAGE_KEY) !== null;
+  } catch {
+    return false;
   }
 }
 
-function loadStateFromStorageIfNeeded() {
-  if (!window.localStorage) return;
-  if (citiesInPoll.length > 0) return; // hash already decided
-
+function storeMeetingState(state) {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return;
-    const state = JSON.parse(raw);
-
-    // Restore cities
-    if (Array.isArray(state.cities) && state.cities.length) {
-      const restored = [];
-      state.cities.forEach(item => {
-        const base = allCities.find(c => c.slug === item.slug);
-        if (!base) return;
-        restored.push({
-          ...base,
-          people: Number.isFinite(item.people) && item.people >= 0 ? item.people : 1
-        });
-      });
-      if (restored.length) {
-        citiesInPoll = restored;
-        citiesInPoll.sort((a, b) => b.lon - a.lon);
-        updateHashFromCities();
-      }
-    }
-
-    // Restore params
-    if (state.params) {
-      const p = state.params;
-      const dateEl = document.getElementById("dateInput");
-      const timeEl = document.getElementById("timeInput");
-      const lenEl  = document.getElementById("lengthInput");
-      const timeCb = document.getElementById("timeEnabled");
-      const timeRow = document.getElementById("timeInputRow");
-      const zoneEl = document.getElementById("referenceZoneInput");
-
-      if (p.date && dateEl)   dateEl.value = p.date;
-      if (typeof p.timeEnabled === "boolean" && timeCb && timeRow) {
-        timeCb.checked = p.timeEnabled;
-        timeRow.hidden = !p.timeEnabled;
-      }
-      if (p.time && timeEl)   timeEl.value = p.time;
-      if (p.length && lenEl)  lenEl.value = p.length;
-      if (
-        p.referenceZone &&
-        zoneEl &&
-        [...zoneEl.options].some(option => option.value === p.referenceZone)
-      ) {
-        zoneEl.value = p.referenceZone;
-      }
-    }
-
-
-  } catch (e) {
-    console.warn("Could not load state:", e);
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      requireMeetingState().serializeStoredMeetingState(state)
+    );
+    return true;
+  } catch {
+    return false;
   }
+}
+
+function clearStoredMeetingState() {
+  try {
+    window.localStorage.removeItem(STORAGE_KEY);
+    window.localStorage.removeItem(LEGACY_STORAGE_KEY);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function comparableState(state) {
+  return JSON.stringify({
+    referenceZone: state.referenceZone,
+    date: state.date,
+    durationMinutes: state.durationMinutes,
+    proposedTime: state.proposedTime,
+    foldOccurrence: state.foldOccurrence,
+    cities: [...state.cities].sort((a, b) => a.slug.localeCompare(b.slug)),
+    ruleVersion: state.ruleVersion
+  });
+}
+
+function statesEquivalent(a, b) {
+  return comparableState(a) === comparableState(b);
+}
+
+function defaultMeetingState() {
+  return requireMeetingState().makeDefaultMeetingState({
+    referenceZone: getReferenceZone(),
+    nowMs: Date.now()
+  });
+}
+
+function initializeMeetingState() {
+  const stored = readStoredMeetingState();
+  const remember = document.getElementById("rememberState");
+  const hash = window.location.hash;
+  const currentRuleVersion = requireTimeZoneRules().getRuleMetadata().release;
+
+  setStateStatus("");
+
+  if (hash && hash !== "#") {
+    const parsed = requireMeetingState().parseMeetingHash(hash, {
+      cityExists: cityExistsBySlug,
+      defaultReferenceZone: getReferenceZone(),
+      nowMs: Date.now(),
+      currentRuleVersion
+    });
+
+    if (parsed.kind !== "empty") {
+      const validated =
+        parsed.state !== null ? validateMeetingStateForRuntime(parsed.state) : null;
+
+      if (!validated || !validated.state) {
+        applyMeetingState(defaultMeetingState());
+        if (remember) remember.checked = false;
+        setStateStatus(
+          `This meeting link could not be loaded: ${formatStateIssues(
+            validated ? validated.issues : parsed.issues
+          )} Started with a fresh setup.`
+        );
+        return;
+      }
+
+      applyMeetingState(validated.state);
+      if (remember) {
+        remember.checked =
+          stored.kind === "valid" &&
+          statesEquivalent(stored.state, validated.state);
+      }
+
+      if (parsed.kind === "legacy") {
+        const skipped = parsed.issues.length
+          ? ` ${formatStateIssues(parsed.issues)}`
+          : "";
+        setStateStatus(
+          `Legacy link loaded with defaults. It did not include: ${parsed.missing.join(
+            ", "
+          )}. Using ${validated.state.referenceZone}, ${validated.state.date}, ${
+            validated.state.durationMinutes
+          } minutes, and no proposed time.${skipped} Review the setup and copy a new meeting link.`
+        );
+      } else if (validated.state.ruleVersion !== currentRuleVersion) {
+        setStateStatus(
+          `This link was created with IANA ${validated.state.ruleVersion} time-zone rules. Results were recalculated with the bundled IANA ${currentRuleVersion} rules; review any changed dates or offsets.`
+        );
+      }
+      return;
+    }
+  }
+
+  if (stored.kind === "valid") {
+    applyMeetingState(stored.state);
+    if (remember) remember.checked = true;
+    if (stored.state.ruleVersion !== currentRuleVersion) {
+      setStateStatus(
+        `This saved setup was created with IANA ${stored.state.ruleVersion} time-zone rules. Results were recalculated with the bundled IANA ${currentRuleVersion} rules; review any changed dates or offsets.`
+      );
+    }
+    return;
+  }
+
+  if (stored.kind === "invalid") {
+    applyMeetingState(defaultMeetingState());
+    if (remember) remember.checked = false;
+    setStateStatus(
+      `Saved settings were ignored: ${formatStateIssues(
+        stored.issues
+      )} Choose Remember this setup in this browser to replace them.`
+    );
+    return;
+  }
+
+  if (stored.kind === "unavailable") {
+    applyMeetingState(defaultMeetingState());
+    if (remember) remember.checked = false;
+    setStateStatus(
+      "This browser did not allow reading saved settings. The meeting builder still works; saving is optional."
+    );
+    return;
+  }
+
+  if (hasLegacyStoredState()) {
+    applyMeetingState(defaultMeetingState());
+    if (remember) remember.checked = false;
+    setStateStatus(
+      "Settings saved by an earlier version were not restored because saving is now opt-in. Set up the meeting and choose Remember this setup in this browser to save it."
+    );
+    return;
+  }
+
+  applyMeetingState(defaultMeetingState());
+  if (remember) remember.checked = false;
 }
 
 // 13. Events
+
+async function writeTextToClipboard(text, fallbackElement = null) {
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Fall back below when clipboard permission is unavailable.
+    }
+  }
+
+  const previousFocus = document.activeElement;
+  let temporary = null;
+  try {
+    let source = fallbackElement;
+    if (!source) {
+      temporary = document.createElement("textarea");
+      temporary.value = text;
+      temporary.setAttribute("readonly", "");
+      temporary.style.position = "fixed";
+      temporary.style.top = "-1000px";
+      document.body.appendChild(temporary);
+      source = temporary;
+    }
+    source.focus();
+    source.select();
+    return document.execCommand("copy");
+  } catch {
+    return false;
+  } finally {
+    if (temporary) temporary.remove();
+    if (previousFocus && typeof previousFocus.focus === "function") {
+      previousFocus.focus();
+    }
+  }
+}
+
+async function copyMeetingLinkToClipboard() {
+  const normalized = getValidMeetingStateFromControls();
+  if (!normalized.state) {
+    setStateStatus(
+      `The meeting link was not copied: ${formatStateIssues(normalized.issues)}`
+    );
+    return;
+  }
+
+  currentMeetingState = normalized.state;
+  writeMeetingStateToUrl(currentMeetingState);
+  const copied = await writeTextToClipboard(window.location.href);
+  setStateStatus(
+    copied
+      ? "Meeting link copied."
+      : "Could not copy the meeting link. Copy the address from the browser instead."
+  );
+}
+
+async function copyMarkdownToClipboard() {
+  const output = document.getElementById("markdownOutput");
+  const status = document.getElementById("copyMarkdownStatus");
+  if (!output) return;
+
+  const copied = await writeTextToClipboard(output.value, output);
+  if (status) {
+    status.textContent = copied
+      ? "Markdown copied."
+      : "Could not copy Markdown. Select the text and copy it manually.";
+  }
+}
+
+function handleRememberStateChange() {
+  const remember = document.getElementById("rememberState");
+  if (!remember) return;
+
+  if (!remember.checked) {
+    const removed = clearStoredMeetingState();
+    setStateStatus(
+      removed
+        ? "Saving is off and the saved settings were removed."
+        : "Saving is off, but this browser did not allow removing saved settings."
+    );
+    return;
+  }
+
+  const normalized = getValidMeetingStateFromControls();
+  if (!normalized.state) {
+    remember.checked = false;
+    setStateStatus(
+      `The setup was not saved: ${formatStateIssues(normalized.issues)}`
+    );
+    return;
+  }
+
+  currentMeetingState = normalized.state;
+  writeMeetingStateToUrl(currentMeetingState);
+  if (!storeMeetingState(currentMeetingState)) {
+    remember.checked = false;
+    setStateStatus(
+      "This browser did not allow saving the setup. The current meeting still works in this page."
+    );
+    return;
+  }
+  setStateStatus("This setup is now remembered in this browser.");
+}
+
+function handleClearSavedState() {
+  const cleared = clearStoredMeetingState();
+  const remember = document.getElementById("rememberState");
+  if (remember) remember.checked = false;
+  setStateStatus(
+    cleared
+      ? "Saved settings cleared. Saving is off; the current meeting link still works."
+      : "Saved settings could not be cleared in this browser."
+  );
+}
 
 function initEvents() {
   const addCityForm = document.getElementById("addCityForm");
@@ -1275,41 +1681,51 @@ function initEvents() {
     timeEnabled.addEventListener("change", () => {
       const enabled = timeEnabled.checked;
       timeInputRow.hidden = !enabled;
+      selectedFoldInstantMs = null;
 
       renderCitiesTable();
       renderSuggestions();
-      saveStateToStorage();
+      commitMeetingStateFromControls();
     });
   }
 
+  const copyMeetingLinkBtn = document.getElementById("copyMeetingLinkBtn");
+  if (copyMeetingLinkBtn) {
+    copyMeetingLinkBtn.addEventListener("click", copyMeetingLinkToClipboard);
+  }
 
   const copyMarkdownBtn = document.getElementById("copyMarkdownBtn");
   if (copyMarkdownBtn) {
-    copyMarkdownBtn.addEventListener("click", () => {
-      const ta = document.getElementById("markdownOutput");
-      if (!ta) return;
-      ta.select();
-      document.execCommand("copy");
-    });
+    copyMarkdownBtn.addEventListener("click", copyMarkdownToClipboard);
   }
 
-  // Save meeting parameters on change
+  const remember = document.getElementById("rememberState");
+  if (remember) {
+    remember.addEventListener("change", handleRememberStateChange);
+  }
+
+  const clearSavedBtn = document.getElementById("clearSavedStateBtn");
+  if (clearSavedBtn) {
+    clearSavedBtn.addEventListener("click", handleClearSavedState);
+  }
+
   ["dateInput", "timeInput", "lengthInput", "referenceZoneInput"].forEach(id => {
     const el = document.getElementById(id);
     if (!el) return;
     el.addEventListener("change", () => {
       if (id === "referenceZoneInput") clearError();
+      if (id !== "lengthInput") selectedFoldInstantMs = null;
       renderCitiesTable();
       renderSuggestions();
-      saveStateToStorage();
+      commitMeetingStateFromControls();
     });
   });
 
   window.addEventListener("hashchange", () => {
-    loadCitiesFromHash();
+    initializeMeetingState();
     renderCitiesTable();
     renderSuggestions();
-    saveStateToStorage();
+    renderMap();
   });
 }
 
@@ -1349,7 +1765,9 @@ function renderMap() {
     svg.removeChild(svg.firstChild);
   }
 
-  if (citiesInPoll.length < 2) {
+  const activeCities = citiesInPoll.filter(city => Number(city.people) > 0);
+
+  if (activeCities.length < 2) {
     if (cardMap) cardMap.style.display = "none";
     return;
   }
@@ -1370,11 +1788,11 @@ function renderMap() {
   bg.setAttribute("fill", "transparent");
   svg.appendChild(bg);
 
-  citiesInPoll.forEach(city => {
+  activeCities.forEach(city => {
     const proj = projectLatLonToSvg(city.lat, city.lon);
     if (!proj) return;
 
-    const people = Math.max(1, Number(city.people) || 1);
+    const people = Number(city.people);
     const radius = 4 + Math.sqrt(people) * 1.5;
 
     const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
@@ -1403,10 +1821,11 @@ async function init() {
   try {
     timeZoneRules = await import("./src/timezone-rules.js");
     meetingTime = await import("./src/meeting-time.js");
+    meetingStateModule = await import("./src/meeting-state.js");
   } catch (error) {
-    console.error("Could not load time-zone rules:", error);
+    console.error("Could not load time-zone rules or meeting state:", error);
     showError(
-      "Time-zone rules could not be loaded. Check that this page is served over HTTP and the local rule and meeting-time modules are available."
+      "Time-zone rules could not be loaded. Check that this page is served over HTTP and the local rule, meeting-time, and meeting-state modules are available."
     );
     return;
   }
@@ -1422,19 +1841,13 @@ async function init() {
   }
 
   initUserTimezoneInfo();
-  loadCitiesFromHash();
-  loadStateFromStorageIfNeeded();
-  ensureDefaultMeetingDate();
+  initializeMeetingState();
 
   const cityInput = document.getElementById("cityInput");
   const representative = findCityForTimeZone(getReferenceZone());
   if (representative && cityInput) {
     cityInput.placeholder = representative.displayName;
   }
-
-  const timeCb = document.getElementById("timeEnabled");
-  const timeRow = document.getElementById("timeInputRow");
-  if (timeCb && timeRow) timeRow.hidden = !timeCb.checked;
 
   renderCitiesTable();
   renderSuggestions();
