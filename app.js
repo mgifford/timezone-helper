@@ -277,6 +277,11 @@ function setStateStatus(message) {
   if (el) el.textContent = message;
 }
 
+function setResultsStatus(message) {
+  const el = document.getElementById("resultsStatus");
+  if (el) el.textContent = message;
+}
+
 function getSelectedFoldOccurrence(settings) {
   if (
     selectedFoldInstantMs === null ||
@@ -925,7 +930,9 @@ function buildMeetingModel(cities, settings, proposedInstantMs) {
   );
 
   searchSlots.sort(requireMeetingScoring().compareMeetingChoices);
-  const options = searchSlots.slice(0, 2).map(slot => ({ ...slot }));
+  const options = searchSlots
+    .slice(0, 2)
+    .map(slot => ({ ...slot, isAutomatic: true }));
 
   if (proposedInstantMs != null) {
     const existing = options.find(slot => slot.startMs === proposedInstantMs);
@@ -935,7 +942,7 @@ function buildMeetingModel(cities, settings, proposedInstantMs) {
       const scored =
         searchSlots.find(slot => slot.startMs === proposedInstantMs) ||
         scoreCandidateForMeeting(cities, settings, proposedInstantMs);
-      options.push({ ...scored, isUserProposed: true });
+      options.push({ ...scored, isUserProposed: true, isAutomatic: false });
     }
   }
 
@@ -973,6 +980,7 @@ function buildMeetingModel(cities, settings, proposedInstantMs) {
       startMs: slot.startMs,
       endMs: slot.startMs + settings.lengthMinutes * 60 * 1000,
       isUserProposed: slot.isUserProposed,
+      isAutomatic: slot.isAutomatic,
       totalWeightedBurden: slot.totalWeightedBurden,
       worstIndividualBurden: slot.worstIndividualBurden,
       participantsAffected: slot.participantsAffected,
@@ -980,6 +988,7 @@ function buildMeetingModel(cities, settings, proposedInstantMs) {
       worstCityNames: slot.cityScores
         .filter(
           entry =>
+            entry.city.people > 0 &&
             slot.worstIndividualBurden > 0 &&
             Math.abs(
               entry.scoring.burdenPerPerson - slot.worstIndividualBurden
@@ -1141,7 +1150,10 @@ function formatUtcTimestamp(instantMs) {
 
 function getAffectedCityEntries(option) {
   return option.cities
-    .filter(entry => entry.scoring.burdenPerPerson > 0)
+    .filter(
+      entry =>
+        entry.city.people > 0 && entry.scoring.burdenPerPerson > 0
+    )
     .sort(
       (a, b) =>
         b.scoring.burdenPerPerson - a.scoring.burdenPerPerson ||
@@ -1177,11 +1189,56 @@ function describeOptionTradeoffs(option) {
   return text;
 }
 
+function getOptionKindLabel(option, index) {
+  const labels = [];
+  if (option.isAutomatic) {
+    labels.push(
+      index === 0 ? "Recommended automatic option" : "Automatic alternative"
+    );
+  }
+  if (option.isUserProposed) labels.push("organizer's chosen time");
+  return labels.join(" · ");
+}
+
+function formatUtcRange(startMs, endMs) {
+  const toDate = date =>
+    `${date.getUTCFullYear()}-${pad2(date.getUTCMonth() + 1)}-${pad2(date.getUTCDate())}`;
+  const toTime = date =>
+    `${pad2(date.getUTCHours())}:${pad2(date.getUTCMinutes())}`;
+  const start = new Date(startMs);
+  const end = new Date(endMs);
+  if (toDate(start) === toDate(end)) {
+    return `${toDate(start)} ${toTime(start)}–${toTime(end)} UTC`;
+  }
+  return `${toDate(start)} ${toTime(start)} – ${toDate(end)} ${toTime(end)} UTC`;
+}
+
+function getComparisonRows(model) {
+  const rows = model.options[0].cities.map(entry => ({
+    city: entry.city,
+    dst: entry.dst,
+    offsets: new Set()
+  }));
+  const bySlug = new Map(rows.map(row => [row.city.slug, row]));
+
+  for (const option of model.options) {
+    for (const entry of option.cities) {
+      const row = bySlug.get(entry.city.slug);
+      if (!row) continue;
+      row.offsets.add(entry.timing.start.offsetLabel);
+      row.offsets.add(entry.timing.end.offsetLabel);
+    }
+  }
+
+  return rows;
+}
+
 function renderMeetingFailure(message, settings, invalidFieldId = null) {
   const container = document.getElementById("suggestionsContainer");
   const markdownOutput = document.getElementById("markdownOutput");
   if (container) container.textContent = message;
   if (markdownOutput) markdownOutput.value = "";
+  setResultsStatus("");
   showMeetingTimeError(message, invalidFieldId);
   updateFoldChoiceUI(null, settings);
   updateReferenceTimeLabel(settings, null);
@@ -1275,8 +1332,10 @@ function renderSuggestionsNow() {
   const activeCities = citiesInPoll.filter(city => Number(city.people) > 0);
 
   if (citiesInPoll.length > 0 && activeCities.length === 0) {
-    container.textContent =
-      "All participant counts are zero. Increase a participant count to see suggested times.";
+    container.textContent = "";
+    setResultsStatus(
+      "All participant counts are zero. Increase a participant count to see suggested times."
+    );
     mdEl.value = "";
     updateCardsVisibility();
     renderMap();
@@ -1284,17 +1343,20 @@ function renderSuggestionsNow() {
   }
 
   if (activeCities.length < 2) {
-    container.textContent =
-      "Add at least two cities with a participant count above zero to see suggested times.";
+    container.textContent = "";
+    setResultsStatus(
+      "Add at least two cities with a participant count above zero to see suggested times."
+    );
     mdEl.value = "";
     updateCardsVisibility();
     renderMap();
     return;
   }
 
-  const model = buildMeetingModel(activeCities, settings, proposedInstantMs);
+  const model = buildMeetingModel(citiesInPoll, settings, proposedInstantMs);
   if (!model.options.length) {
-    container.textContent = "No suggestions found.";
+    container.textContent = "";
+    setResultsStatus("No suggested meeting times are available for this date in this time zone.");
     mdEl.value = "";
     renderMap();
     return;
@@ -1302,6 +1364,9 @@ function renderSuggestionsNow() {
 
   renderSuggestionHtml(container, model);
   generateMarkdown(model);
+  setResultsStatus(
+    `${model.options.length} meeting options compared for ${model.dateValue} in ${model.referenceZone}.`
+  );
   renderMap();
 }
 
@@ -1309,14 +1374,48 @@ function renderSuggestionHtml(container, model) {
   let html = `<p class="small">Meeting date: ${model.dateValue} in ${model.referenceZone}. Time zone rules: IANA ${model.ruleVersion}.</p>`;
   html += `<p class="small">${requireMeetingScoring().SCORING_POLICY_SUMMARY}</p>`;
 
-  for (const option of model.options) {
-    const extra = option.isUserProposed ? " (organizer's chosen time)" : "";
-    html += `<h3>Option ${option.letter}${extra} (total weighted burden ${requireMeetingScoring().formatBurdenPoints(option.totalWeightedBurden)} points)</h3>`;
-    html += `<div class="small">Start: ${formatUtcTimestamp(option.startMs)}; length ${model.lengthMinutes} minutes.</div>`;
-    html += `<p class="small">${describeOptionTradeoffs(option)}</p>`;
-    html += `<div class="table-scroll" tabindex="0" role="region" aria-label="Option ${option.letter} local times"><table><thead><tr><th>City</th><th>Local date and time (offset)</th><th>People</th><th>Comment</th></tr></thead><tbody>`;
+  const comparisonRows = getComparisonRows(model);
+  html += `<section class="table-scroll" aria-label="Meeting option comparison table" tabindex="0">`;
+  html += `<table id="comparisonTable">`;
+  html += `<caption>Compare meeting options for ${model.dateValue} in ${model.referenceZone}. Column headers give the UTC start, end and duration of each option; cells give the local date, time, offsets, and burden for each participant city. Use Left and Right arrow keys while this table's scroll region is focused.</caption>`;
+  html += "<thead><tr>";
+  html += `<th scope="col">Participant city and zone</th>`;
+  model.options.forEach((option, index) => {
+    const kind = getOptionKindLabel(option, index);
+    html += `<th scope="col" id="option-col-${option.letter}">
+      <span class="option-label">Option ${option.letter}</span>
+      <span class="option-kind">${kind}</span>
+      <span class="option-utc">${formatUtcRange(option.startMs, option.endMs)}</span>
+      <span class="option-duration">${model.lengthMinutes} minutes</span>
+    </th>`;
+  });
+  html += "</tr></thead><tbody>";
 
-    for (const entry of option.cities) {
+  for (const row of comparisonRows) {
+    const city = row.city;
+    const people = Number(city.people) || 0;
+    const peopleLabel = `${people} participant${people === 1 ? "" : "s"}${people === 0 ? " — not scored" : ""}`;
+    let dstWarning = "";
+    if (row.dst && row.dst.observes) {
+      if (row.dst.firstWeekAfter) {
+        dstWarning =
+          '<div class="small"><strong>This is in the first week after a daylight-saving change.</strong></div>';
+      } else if (row.dst.upcoming) {
+        dstWarning =
+          '<div class="small">Upcoming daylight-saving change within about a month.</div>';
+      }
+    }
+
+    html += `<tr><th scope="row" id="city-row-${city.slug}">
+      <span class="city-label">${city.name}</span>,
+      <span class="country-label">${city.country}</span>
+      <div class="small">${city.tz} · ${[...row.offsets].join(" / ")}</div>
+      <div class="small">${peopleLabel}</div>
+      ${dstWarning}
+    </th>`;
+
+    for (const option of model.options) {
+      const entry = option.cities.find(item => item.city.slug === city.slug);
       const badgeClass =
         entry.category === "good"
           ? "badge-good"
@@ -1327,31 +1426,44 @@ function renderSuggestionHtml(container, model) {
         entry.category === "good"
           ? ""
           : `<div class="small">${entry.scoring.breakdown}.</div>`;
-      let extraNote = "";
-      if (entry.dst && entry.dst.observes) {
-        if (entry.dst.firstWeekAfter) {
-          extraNote = " <strong>This is in the first week after a daylight-saving change.</strong>";
-        } else if (entry.dst.upcoming) {
-          extraNote = " Upcoming daylight-saving change within about a month.";
-        }
-      }
+      const weighted =
+        entry.scoring.burdenPerPerson * people;
 
-      html += `<tr>
-        <td>${entry.city.name}</td>
-        <td>${requireMeetingTime().formatLocalRange(entry.timing)}</td>
-        <td>${entry.city.people}</td>
-        <td><span class="badge ${badgeClass}">${entry.scoring.label}</span>
+      html += `<td headers="city-row-${city.slug} option-col-${option.letter}">
+        <div class="local-time">${requireMeetingTime().formatLocalRange(entry.timing)}</div>
+        <div><span class="badge ${badgeClass}">${entry.scoring.label}</span></div>
           ${breakdown}
           <div class="small">${requireMeetingScoring().formatBurdenPoints(
             entry.scoring.burdenPerPerson
-          )} burden points per person × ${entry.city.people} = ${requireMeetingScoring().formatBurdenPoints(
-            entry.scoring.burdenPerPerson * entry.city.people
-          )} weighted.</div>${extraNote}</td>
-      </tr>`;
+          )} burden points per person × ${people} = ${requireMeetingScoring().formatBurdenPoints(
+            weighted
+          )} weighted.${people === 0 ? " This row is not included in totals." : ""}</div>
+      </td>`;
     }
 
-    html += "</tbody></table></div>";
+    html += "</tr>";
   }
+  html += "</tbody></table></section>";
+
+  html += '<section class="option-summaries" aria-labelledby="optionSummariesHeading">';
+  html += '<h3 id="optionSummariesHeading">Option summaries</h3><ul>';
+  model.options.forEach((option, index) => {
+    const letter = option.letter;
+    const kind = getOptionKindLabel(option, index);
+    const kindSentence = kind.charAt(0).toUpperCase() + kind.slice(1);
+    html += `<li>
+      <p><strong>Option ${letter} (total weighted burden ${requireMeetingScoring().formatBurdenPoints(
+        option.totalWeightedBurden
+      )} points)</strong></p>
+      <p class="small">${kindSentence}. Start: ${formatUtcTimestamp(
+        option.startMs
+      )}; length ${model.lengthMinutes} minutes. End: ${formatUtcTimestamp(
+        option.endMs
+      )}.</p>
+      <p class="small">${describeOptionTradeoffs(option)}</p>
+    </li>`;
+  });
+  html += "</ul></section>";
 
   container.innerHTML = html;
 }
@@ -1366,7 +1478,9 @@ function generateMarkdown(model) {
 
   model.options.forEach((option, idx) => {
     const extra = option.isUserProposed ? " (organizer's chosen time)" : "";
-    md += `${idx + 1}. **Option ${option.letter}${extra}**: ${formatUtcTimestamp(option.startMs)} (${model.lengthMinutes} minutes). ${describeOptionTradeoffs(option)}\n`;
+    const kind = getOptionKindLabel(option, idx);
+    const kindSentence = kind.charAt(0).toUpperCase() + kind.slice(1);
+    md += `${idx + 1}. **Option ${option.letter}${extra}**: ${formatUtcTimestamp(option.startMs)} (${model.lengthMinutes} minutes). ${kindSentence}. ${describeOptionTradeoffs(option)}\n`;
 
     for (const entry of option.cities) {
       const city = entry.city;
@@ -1748,6 +1862,21 @@ function handleClearSavedState() {
 function initEvents() {
   const addCityForm = document.getElementById("addCityForm");
   const cityInput   = document.getElementById("cityInput");
+
+  document.addEventListener("keydown", event => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    const region =
+      event.target instanceof Element
+        ? event.target.closest(".table-scroll[tabindex='0']")
+        : null;
+    if (!region) return;
+
+    const previous = region.scrollLeft;
+    const distance = Math.max(48, Math.round(region.clientWidth * 0.8));
+    region.scrollLeft += event.key === "ArrowRight" ? distance : -distance;
+    if (region.scrollLeft !== previous) event.preventDefault();
+  });
 
   if (addCityForm && cityInput) {
     addCityForm.addEventListener("submit", (e) => {

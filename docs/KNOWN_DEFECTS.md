@@ -11,8 +11,7 @@ regression test.
 
 | Area | Known behavior | Tracking |
 |---|---|---|
-| Accessibility | The suggestions container is an atomic live region around whole tables; result tables lack captions and row headers; contrast, preference handling, and manual AT checks remain | [#17](https://github.com/mgifford/timezone-helper/issues/17) |
-| Comparison | Current results are separate tables and Markdown loses city identity and participant counts | [#1](https://github.com/mgifford/timezone-helper/issues/1) |
+| Accessibility | Contrast and preference states, some error-association review, and manual AT verification (including comparison-table navigation) remain | [#17](https://github.com/mgifford/timezone-helper/issues/17) |
 | Map | The image and marker overlay use different geometry and may place markers incorrectly | [#5](https://github.com/mgifford/timezone-helper/issues/5) |
 | Maintenance | Weekly IANA release monitoring and automated update PRs are not implemented | [#18](https://github.com/mgifford/timezone-helper/issues/18) |
 

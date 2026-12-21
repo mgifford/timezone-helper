@@ -167,6 +167,10 @@
     tabindex="0"
   >
     <table id="citiesTable">
+      <caption>
+        Participant cities with time zone, date-specific offset, DST status,
+        and participant count
+      </caption>
       <thead>
         <tr>
           <th scope="col">Time zone</th>
@@ -186,15 +190,10 @@
 
 <section class="card" id="cardSuggestions" aria-labelledby="suggestionsHeading">
   <h2 id="suggestionsHeading">3. Suggested meeting times</h2>
-  <div
-    id="suggestionsContainer"
-    class="small"
-    role="status"
-    aria-live="polite"
-    aria-labelledby="suggestionsHeading"
-  >
+  <p id="resultsStatus" class="small" role="status">
     Add at least two cities with a participant count above zero to see suggested times.
-  </div>
+  </p>
+  <div id="suggestionsContainer" class="small"></div>
 </section>
 
 <section class="card" id="cardShare" aria-labelledby="shareHeading">

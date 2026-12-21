@@ -72,6 +72,7 @@ npm run test:unit
 npm run test:data
 npm run test:e2e
 npm run test:participants
+npm run test:comparison
 npm run test:state
 npm run test:scoring
 npm run test:timezone
@@ -85,7 +86,9 @@ assets under the subpath. The meeting-state suite checks versioned link
 round-trips, legacy defaults, zero counts, storage precedence, denied/corrupt
 storage, copy status, focus, and history navigation. The participant suite
 checks the meeting-first order, explicit add, ambiguous names, and narrow
-reflow. The scoring suite checks
+reflow. The comparison suite checks the one-table comparison, row/column
+header associations, Markdown agreement, and narrow/text reflow. The scoring
+suite checks
 full-day candidate coverage, exact-interval labels, and proposed-time
 deduplication. The time-zone suite checks the pinned 2026f fixture matrix,
 stale-`Intl` isolation, range errors, and missing-rule data. The

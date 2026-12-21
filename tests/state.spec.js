@@ -197,7 +197,7 @@ test("zero participant counts survive reload and are excluded from results and m
   expect(await page.evaluate(() => window.location.hash)).toContain(
     "cities=paris_fr%3A0%2Cottawa_ca%3A1",
   );
-  await expect(page.locator("#suggestionsContainer")).toContainText(
+  await expect(page.locator("#resultsStatus")).toContainText(
     "Add at least two cities with a participant count above zero",
   );
   await expect(page.locator("#markdownOutput")).toHaveValue("");
@@ -209,7 +209,7 @@ test("zero participant counts survive reload and are excluded from results and m
   expect(await page.evaluate(() => window.location.hash)).toContain(
     "cities=paris_fr%3A0%2Cottawa_ca%3A0",
   );
-  await expect(page.locator("#suggestionsContainer")).toContainText(
+  await expect(page.locator("#resultsStatus")).toContainText(
     "All participant counts are zero.",
   );
   await expect(page.locator("#markdownOutput")).toHaveValue("");
@@ -225,7 +225,7 @@ test("zero participant counts survive reload and are excluded from results and m
   await expect(
     page.locator("#citiesTable tbody tr").filter({ hasText: "Ottawa" }).locator("td").nth(4),
   ).toHaveText("−0+");
-  await expect(page.locator("#suggestionsContainer")).toContainText(
+  await expect(page.locator("#resultsStatus")).toContainText(
     "All participant counts are zero.",
   );
   await expect(page.locator("#cardMap")).toBeHidden();

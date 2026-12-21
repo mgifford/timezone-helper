@@ -312,13 +312,64 @@ textarea:focus-visible,
 }
 
 #stateStatus,
-#copyMarkdownStatus {
+#copyMarkdownStatus,
+#resultsStatus {
   margin: 0.5rem 0 0;
 }
 
 #stateStatus:empty,
-#copyMarkdownStatus:empty {
+#copyMarkdownStatus:empty,
+#resultsStatus:empty {
   margin: 0;
+}
+
+caption {
+  padding: 0 0.2rem 0.5rem;
+  text-align: left;
+  color: var(--text-secondary);
+}
+
+#comparisonTable thead th {
+  vertical-align: top;
+}
+
+#comparisonTable th[scope="row"] {
+  font-weight: 600;
+  vertical-align: top;
+}
+
+.option-label,
+.option-kind,
+.option-utc,
+.option-duration {
+  display: block;
+}
+
+.option-kind,
+.option-utc,
+.option-duration {
+  font-weight: 400;
+  font-size: 0.8rem;
+}
+
+.city-label {
+  font-weight: 700;
+}
+
+.option-summaries {
+  margin-top: 1rem;
+}
+
+.option-summaries ul {
+  padding-left: 1.25rem;
+}
+
+.option-summaries li {
+  margin-bottom: 0.75rem;
+}
+
+.option-summaries p {
+  margin: 0.25rem 0;
 }
 
 .muted {
