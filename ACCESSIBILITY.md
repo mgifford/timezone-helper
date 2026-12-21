@@ -136,6 +136,36 @@ browser/OS/assistive-technology versions.
 | VoiceOver + Safari/macOS or iOS | **Not tested** — requires human verification |
 | Physical mobile device | **Not tested** — Playwright mobile profiles only |
 
+### Deployed-site verification (2026-12-21)
+
+The GitHub Pages deployment for
+[`6a5a262`](https://github.com/mgifford/timezone-helper/commit/6a5a2623c624963b258110df1bac54ad4985d78b)
+at <https://mgifford.github.io/timezone-helper/> was exercised directly with
+the committed Playwright suites on Node 22.23.5 and Playwright 1.66.1:
+
+```sh
+BASE_URL=https://mgifford.github.io/timezone-helper \
+  npx playwright test tests/smoke.spec.js
+# 15 passed, 5 root-mount skips (the Pages deployment is subpath-only)
+
+BASE_URL=https://mgifford.github.io/timezone-helper \
+  npm run test:accessibility
+# 107 passed, 8 skips (5 root-mount skips plus 3 existing Tab-order skips)
+```
+
+The smoke run confirmed the deployed city data, local assets, city entry,
+populated options, and Markdown export under the Pages subpath. The
+accessibility run confirmed the same automated scans, keyboard journeys,
+preference emulation, contrast, reflow, and forced-colors checks passed
+against the deployed build. The Pages deployment's latest status for this
+commit is `success`.
+
+These are deployed automated checks only. They do not add screen-reader,
+operating-system, real-zoom, or physical-device evidence, and the manual
+verification rows above remain **not tested**. Closing the roadmap still
+requires that human evidence or an explicit review accepting the listed
+limitations.
+
 ### Manual test record template
 
 Copy this table into the pull request or linked evidence:
