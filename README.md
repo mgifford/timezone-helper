@@ -188,27 +188,36 @@ remain visible in place.
 The full policy, arithmetic, labels, limitations, and changed ranking
 examples are documented in [docs/SCORING_MODEL.md](docs/SCORING_MODEL.md).
 
-The UI then shows:
+The UI then shows **one comparison table**:
 
-- **Option A**, **Option B**: two best-scoring automatic slots.
+- **Option A**, **Option B**: the two best-scoring automatic slots, labelled
+  as the recommended automatic option and the automatic alternative.
 - **Option C (organizer's chosen time)**: if “Add a proposed time” is checked
   and the local time resolves to a valid instant (or a fold occurrence was
   chosen). If that UTC instant is already one of the two automatic options, it
-  is marked there instead of adding a duplicate.
-- Every option shows `Start: YYYY-MM-DD HH:MM UTC; length N minutes.` and the
-  reference zone for the meeting date, plus a summary of total weighted
-  burden, worst individual burden, participants affected, and the affected
-  cities.
-
-Per city, you see:
-
-- Local start/end dates and times with explicit UTC offsets. A date boundary
-  shows both dates; a DST offset change shows both offsets.
-- Number of people.
-- A text badge describing the complete interval, for example
-  “30 min outside 09:00–17:00” or “90 min overnight (23:00–05:00)”, plus the
-  minute breakdown and per-person weighted burden calculation.
-- DST warnings when appropriate (see below).
+  is marked there instead of adding a duplicate. The organizer column is
+  labelled separately from the automatic options.
+- Each option is a column. Its header gives the option letter, its role, the
+  UTC start and end, and the duration in minutes.
+- Each selected city is a row (including cities with a zero count, marked
+  explicitly as not scored). Its row header gives the city and country, IANA
+  zone, UTC offset(s), and participant count. Cities sharing a time zone remain
+  separate rows.
+- Each cell gives the local start and end with a date, explicit UTC offset,
+  a text working-hours classification, and the per-person weighted burden
+  calculation. A date boundary shows both dates; a DST offset change shows
+  both offsets. Classification never relies on colour alone.
+- A labelled **Option summaries** list gives each option's total weighted
+  burden, worst individual burden, participants affected, and affected cities.
+  It is the readable text equivalent of the table and matches the Markdown
+  export. Markdown keeps the same option labels, local dates and offsets,
+  classifications, counts, burden arithmetic, and vote instructions.
+- The table has a caption, `<th scope="col">` option headers, `<th scope="row">`
+  city headers, and explicit `headers` associations. A narrow viewport keeps
+  the table in a labelled, keyboard-focusable horizontal scroll region; Left
+  and Right arrow keys scroll it while focused. A brief `role="status"`
+  message announces the comparison result instead of making the whole table a
+  live region.
 
 ### 4. Share options
 
@@ -321,6 +330,7 @@ npm run test:unit
 npm run test:data
 npm run test:e2e
 npm run test:participants
+npm run test:comparison
 npm run test:state
 npm run test:scoring
 npm run test:timezone
@@ -339,7 +349,10 @@ back/forward navigation. The scoring suite covers full-day candidate coverage,
 DST slots, burden and affected-count explanations, and proposed-time
 deduplication. The participant suite covers the meeting-first DOM order,
 explicit add and keyboard flow, ambiguous/invalid names, narrow reflow, and
-removal focus. The accessibility suite records axe results and
+removal focus. The comparison suite covers the one-table layout, row/column
+header semantics, UTC/local date and offset display, cross-date and DST
+cells, zero counts, Markdown agreement, and narrow/text/forced-colors
+reflow checks. The accessibility suite records axe results and
 browser/dependency versions and scans initial, populated, light, dark, and
 mobile-viewport states. See
 [.github/QUALITY_CHECKS.md](.github/QUALITY_CHECKS.md) and
@@ -379,9 +392,8 @@ local saving is disclosed in the page and cleared by an explicit button.
 ## Future work
 
 The tracked roadmap is [issue #11](https://github.com/mgifford/timezone-helper/issues/11).
-Its child issues include conversion correctness, reproducible meeting links,
-fairer full-day scoring, participant management, an accessible comparison
-table, accessibility testing, map projection, and time-zone rule maintenance.
+The remaining child issues cover broader accessibility testing, map projection,
+and time-zone rule maintenance.
 
 Earlier ideas retained for context:
 - Optional integration with the **GitHub API** to:

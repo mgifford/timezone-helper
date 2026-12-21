@@ -78,19 +78,21 @@ test("a meeting spanning 17:00 labels only the minutes outside working hours", a
   });
 
   const organizer = page
-    .locator("#suggestionsContainer h3")
+    .locator("#comparisonTable thead th")
     .filter({ hasText: "organizer's chosen time" });
   await expect(organizer).toHaveCount(1);
-
-  const organizerTable = organizer.locator(
-    'xpath=following-sibling::div[contains(@class, "table-scroll")][1]//table',
+  const organizerId = await organizer.getAttribute("id");
+  const ottawaRow = page.locator("#comparisonTable tbody tr").filter({
+    has: page.locator("#city-row-ottawa_ca"),
+  });
+  const organizerCell = ottawaRow.locator(
+    `td[headers~="${organizerId}"]`,
   );
-  const ottawaRow = organizerTable.locator("tbody tr").filter({ hasText: "Ottawa" });
-  await expect(ottawaRow).toContainText("30 min outside 09:00–17:00");
-  await expect(ottawaRow).toContainText(
+  await expect(organizerCell).toContainText("30 min outside 09:00–17:00");
+  await expect(organizerCell).toContainText(
     "60 min within 09:00–17:00; 30 min early/late (07:00–09:00 or 17:00–21:00)",
   );
-  await expect(ottawaRow).toContainText("30 burden points per person");
+  await expect(organizerCell).toContainText("30 burden points per person");
 });
 
 test("a proposed time that is already an automatic option is marked rather than duplicated", async ({
@@ -107,10 +109,16 @@ test("a proposed time that is already an automatic option is marked rather than 
     }),
   });
 
-  const headings = page.locator("#suggestionsContainer h3");
-  await expect(headings).toHaveCount(2);
-  await expect(headings.first()).toContainText("Option A (organizer's chosen time)");
-  await expect(headings.first()).toContainText("total weighted burden 0 points");
+  const optionHeaders = page.locator(
+    '#comparisonTable thead th[id^="option-col-"]',
+  );
+  await expect(optionHeaders).toHaveCount(2);
+  await expect(optionHeaders.first()).toContainText("Option A");
+  await expect(optionHeaders.first()).toContainText("organizer's chosen time");
+  await expect(optionHeaders.first()).toContainText("Recommended automatic option");
+  await expect(page.locator("#suggestionsContainer")).toContainText(
+    "Option A (total weighted burden 0 points)",
+  );
   await expect(page.locator("#suggestionsContainer")).not.toContainText("Option C");
   await expect(page.locator("#markdownOutput")).toHaveValue(
     /1\. \*\*Option A \(organizer's chosen time\)\*\*: 2026-07-15 13:00 UTC/,
@@ -132,9 +140,12 @@ test("a proposed time off the 15-minute grid is retained as its own option", asy
     }),
   });
 
-  const headings = page.locator("#suggestionsContainer h3");
-  await expect(headings).toHaveCount(3);
-  await expect(headings.nth(2)).toContainText("Option C (organizer's chosen time)");
+  const optionHeaders = page.locator(
+    '#comparisonTable thead th[id^="option-col-"]',
+  );
+  await expect(optionHeaders).toHaveCount(3);
+  await expect(optionHeaders.nth(2)).toContainText("Option C");
+  await expect(optionHeaders.nth(2)).toContainText("organizer's chosen time");
   await expect(page.locator("#suggestionsContainer")).toContainText(
     "Start: 2026-07-15 23:07 UTC; length 60 minutes.",
   );

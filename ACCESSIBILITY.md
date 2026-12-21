@@ -38,14 +38,15 @@ principally in [issue #17](https://github.com/mgifford/timezone-helper/issues/17
 and the other issues linked from the [roadmap](https://github.com/mgifford/timezone-helper/issues/11).
 Notable gaps include:
 
-- the suggestions container is an atomic live region containing whole tables;
-- generated result tables lack captions and row headers;
 - dark-mode native date/time icons and the light-mode input border do not meet
   non-text contrast;
 - explicit theme preference states, forced colors, reduced motion, and
-  contrast preferences still need review in issue #17; and
+  contrast preferences still need review in issue #17;
 - some error messages and the reference-timezone selector still need review
-  in the broader error-association and form pass in issue #17.
+  in the broader error-association and form pass in issue #17; and
+- screen-reader row/column navigation of the comparison table has native
+  header associations but has not yet been verified with an actual screen
+  reader.
 
 These are current limitations, not accepted exceptions. See
 [docs/KNOWN_DEFECTS.md](docs/KNOWN_DEFECTS.md) and the linked issues for
@@ -62,6 +63,7 @@ The committed checks are a regression baseline, not a compliance score:
 | Data tests | `npm run test:data` | Dataset metadata, fields, coordinates, aliases, labels/slugs, and defect inventory |
 | Browser smoke | `npm run test:e2e` | Initial state, explicit city entry, populated results, Markdown, and local assets at `/` and `/timezone-helper/` |
 | Participant entry | `npm run test:participants` | Meeting-first DOM order, explicit add and keyboard flow, ambiguous/invalid names, 320px reflow, and removal focus |
+| Comparison table | `npm run test:comparison` | Native header scope/caption, UTC and local dates/offsets, cross-date and DST cells, zero-count rows, Markdown agreement, 320px/200% text, and forced-colors labels |
 | Meeting state and links | `npm run test:state` | Link round-trips across browser timezones, legacy defaults, zero counts, storage precedence and errors, copy status, focus, and history |
 | Meeting scoring | `npm run test:scoring` | Full-day candidate coverage, DST slots, burden/affected-count explanations, disadvantaged-city text, and proposed-time deduplication |
 | Time-zone rules and meeting dates | `npm run test:timezone` | Pinned 2026f fixtures, stale-`Intl` isolation, range errors, missing rules, gap/fold resolution, reference-zone dates, and local-date/offset output |
@@ -91,6 +93,9 @@ considered done, contributors should perform the checks relevant to the change:
 - test light, dark, forced-colors, reduced-motion, and increased-contrast
   preferences where supported;
 - test with NVDA + Firefox/Chrome and VoiceOver + Safari where available;
+- use screen-reader table navigation to move through the comparison table's
+  column headers and city row headers, and confirm the spoken dates, offsets,
+  people counts, classifications, and option summary values;
 - test different time zones and dates, including both sides of DST
   transitions; and
 - check touch target spacing and mobile viewport behavior on a real device

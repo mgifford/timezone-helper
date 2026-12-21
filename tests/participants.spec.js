@@ -54,7 +54,7 @@ test("blur and typing do not add a city; Add city and Enter do", async ({
   await input.press("Tab");
   await expect(paris).toHaveCount(0);
   await expect(input).toHaveValue("Paris, FR");
-  await expect(page.locator("#suggestionsContainer")).toContainText(
+  await expect(page.locator("#resultsStatus")).toContainText(
     "Add at least two cities with a participant count above zero",
   );
 
@@ -188,7 +188,10 @@ test("at 320 CSS pixels the theme control is in flow and populated results scrol
       tabindex: region.getAttribute("tabindex"),
     })),
   );
-  expect(regions.length).toBeGreaterThanOrEqual(3);
+  expect(regions.length).toBe(2);
+  expect(regions.map(region => region.label)).toContain(
+    "Meeting option comparison table",
+  );
   expect(
     regions.every(
       region =>

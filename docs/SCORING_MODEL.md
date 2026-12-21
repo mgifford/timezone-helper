@@ -45,8 +45,9 @@ For a city with `people > 0`:
 - **Participants affected** = sum of participant counts in cities with any
   minute outside 09:00–17:00.
 
-Counts of zero are excluded from scoring, affected counts, comparison, and the
-map. They remain visible in the participant table and survive in links.
+Counts of zero are excluded from scoring, affected counts, and the map. They
+remain visible in the participant table, the comparison table (marked
+“not scored”), and links; their zero weight does not change totals.
 
 Every option names the cities with outside-working-hours time, sorted by
 individual burden, and the tied cities at the worst individual burden. The

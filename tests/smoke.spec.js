@@ -24,7 +24,7 @@ test("loads city data and a deterministic initial state under the Pages subpath"
     "No time zones added yet.",
   );
   await expect(page.locator("#cardSuggestions")).toBeVisible();
-  await expect(page.locator("#suggestionsContainer")).toContainText(
+  await expect(page.locator("#resultsStatus")).toContainText(
     "Add at least two cities with a participant count above zero to see suggested times.",
   );
   await expect(page.locator("#cityInput")).toHaveValue("");
@@ -56,7 +56,7 @@ test("adds an exact city, produces populated options, and exports Markdown", asy
   const parisRow = page.locator("#citiesTable tbody tr").filter({ hasText: "Paris" });
   await expect(parisRow).toHaveCount(1);
   await expect(page.locator("#cityInput")).toHaveValue("");
-  await expect(page.locator("#suggestionsContainer")).toContainText(
+  await expect(page.locator("#resultsStatus")).toContainText(
     "Add at least two cities with a participant count above zero",
   );
 
