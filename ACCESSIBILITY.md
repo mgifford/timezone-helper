@@ -14,7 +14,7 @@ not a conformance claim or an Accessibility Conformance Report.
 | Private reporting channel | None currently documented |
 | Target standard | WCAG 2.2 Level AA |
 | Conformance status | Target only; no conformance claim |
-| Last reviewed | 2026-12-20 |
+| Last reviewed | 2026-12-21 |
 
 ## Commitment and scope
 
@@ -31,26 +31,45 @@ documentation. GitHub, Bluesky, and other linked third-party sites are outside
 this project's control. The optional map is supplementary and its projection is
 known to be faulty; see [issue #5](https://github.com/mgifford/timezone-helper/issues/5).
 
-## Known gaps
+## Known gaps and verification limits
 
-The current implementation has known accessibility barriers. They are tracked
-principally in [issue #17](https://github.com/mgifford/timezone-helper/issues/17)
-and the other issues linked from the [roadmap](https://github.com/mgifford/timezone-helper/issues/11).
-Notable gaps include:
+The interaction, status, contrast, theme, reduced-motion, and forced-colors
+work addresses the automated issues found in the review. No automated WCAG
+A/AA violation is currently known in the tested states, but this is not a
+conformance claim. These review limits remain:
 
-- dark-mode native date/time icons and the light-mode input border do not meet
-  non-text contrast;
-- explicit theme preference states, forced colors, reduced motion, and
-  contrast preferences still need review in issue #17;
-- some error messages and the reference-timezone selector still need review
-  in the broader error-association and form pass in issue #17; and
-- screen-reader row/column navigation of the comparison table has native
-  header associations but has not yet been verified with an actual screen
-  reader.
+- actual screen-reader testing has not been performed; the comparison table
+  has native captions, row/column headers, and `headers` associations, but
+  NVDA/VoiceOver row-and-column navigation still needs human verification;
+- real browser zoom, text-spacing overrides, operating-system high-contrast
+  mode, and reduced-motion/mobile-device checks beyond browser emulation
+  remain manual checks;
+- browser, operating-system, and assistive-technology combinations not listed
+  in the automated coverage below remain untested; and
+- the optional participant map still has the projection problem tracked in
+  [#5](https://github.com/mgifford/timezone-helper/issues/5), so it is
+  supplementary rather than the primary equivalent.
 
-These are current limitations, not accepted exceptions. See
-[docs/KNOWN_DEFECTS.md](docs/KNOWN_DEFECTS.md) and the linked issues for
-reproductions.
+See [docs/KNOWN_DEFECTS.md](docs/KNOWN_DEFECTS.md) and the linked issues for
+open fixes and reproductions.
+
+## Audited contrast tokens
+
+The light/dark token pairs used for text and interactive boundaries were
+checked against their adjacent backgrounds. Key ratios:
+
+| Pair | Light | Dark |
+|---|---:|---:|
+| Primary text on page background | 17.74:1 | 16.30:1 |
+| Secondary text on secondary background | 9.86:1 | 11.87:1 |
+| Input/control border on page background | 4.83:1 | 3.75:1 |
+| Input/control border on secondary background | 4.63:1 | 3.07:1 |
+| Link text on page background | 6.70:1 | 9.90:1 |
+
+The automated contrast assertion in the accessibility suite reads the computed
+border and background colors in light and dark themes. `prefers-contrast: more`
+or `custom` selects stronger token values; `less` has no override that lowers
+the baseline contrast.
 
 ## Automated coverage
 
@@ -67,7 +86,7 @@ The committed checks are a regression baseline, not a compliance score:
 | Meeting state and links | `npm run test:state` | Link round-trips across browser timezones, legacy defaults, zero counts, storage precedence and errors, copy status, focus, and history |
 | Meeting scoring | `npm run test:scoring` | Full-day candidate coverage, DST slots, burden/affected-count explanations, disadvantaged-city text, and proposed-time deduplication |
 | Time-zone rules and meeting dates | `npm run test:timezone` | Pinned 2026f fixtures, stale-`Intl` isolation, range errors, missing rules, gap/fold resolution, reference-zone dates, and local-date/offset output |
-| Accessibility scans | `npm run test:accessibility` | Axe with WCAG 2.0/2.1/2.2 A/AA tags on initial, populated, light, dark, and mobile states |
+| Accessibility scans and preferences | `npm run test:accessibility` | Axe with WCAG 2.0/2.1/2.2 A/AA tags on initial, populated light/dark, mobile, ambiguous/invalid city, one-city, gap/fold, missing city data, clipboard failure, contrast-more, and forced-colors states; explicit theme selection/system changes, reduced-motion, contrast-token, and keyboard/tab-order checks |
 | Documentation links | `npm run check:docs` | Local Markdown link targets |
 | Security checks | `npm run security:check` | Secret patterns, tracking domains, unsafe JavaScript warnings, external-resource warnings |
 
@@ -104,6 +123,19 @@ considered done, contributors should perform the checks relevant to the change:
 Do not claim a screen reader, device, or disabled-participant test that was not
 actually performed. Record what was tested, what was not, and the relevant
 browser/OS/assistive-technology versions.
+
+### Verification record (2026-12-21)
+
+| Check | Result |
+|---|---|
+| Automated axe scans | Passed in Chromium, Firefox, desktop WebKit, mobile Chrome, and mobile Safari for the states listed above |
+| Automated keyboard checks | Keyboard-driven full journey, focus retention, explicit Add, deletion focus, and logical Tab order pass in the automated browser environments |
+| 320px and 200% text | Automated 320px and 200% text-size checks pass; real browser zoom/text-spacing settings were not manually exercised |
+| Theme preferences | System/Light/Dark selection, persisted explicit choices, and system-color changes pass automated checks |
+| Reduced motion, contrast-more, forced colors | CSS media emulation checks pass; OS-level settings and Windows High Contrast were not manually tested |
+| NVDA + Firefox/Chrome | **Not tested** — requires human verification |
+| VoiceOver + Safari/macOS or iOS | **Not tested** — requires human verification |
+| Physical mobile device | **Not tested** — Playwright mobile profiles only |
 
 ### Manual test record template
 

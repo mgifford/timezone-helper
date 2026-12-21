@@ -235,10 +235,21 @@ The UI then shows **one comparison table**:
 - The optional participant map and the Markdown output appear here when the
   setup has enough active participants.
 
-The page wraps its main content in a `main` landmark, uses a normal-flow theme
-toggle in the header, and gives wide result tables and the participant table
-locally keyboard-focusable scroll regions at narrow viewports. Broader
-accessibility work remains tracked in issue #17.
+The page is structured with a `header` banner and `main` landmark. The
+normal-flow **Color theme** selector offers **System**, **Light**, and **Dark**;
+System is the default and follows the operating-system preference, while an
+explicit choice is remembered separately in this browser. Theme switching
+uses `color-scheme`, and the stylesheet honors reduced-motion,
+increased-contrast, and forced-colors preferences. Wide result tables and the
+participant table have local keyboard-focusable scroll regions at narrow
+viewports.
+
+Short polite status messages announce participant actions (added, removed, or
+count changed), the updated comparison state, share/copy results, and saved
+state feedback. The comparison tables themselves are not live regions.
+Accessibility details, automated coverage, and the required manual checks,
+including real screen-reader verification, are in
+[ACCESSIBILITY.md](ACCESSIBILITY.md).
 
 ---
 
@@ -353,8 +364,11 @@ removal focus. The comparison suite covers the one-table layout, row/column
 header semantics, UTC/local date and offset display, cross-date and DST
 cells, zero counts, Markdown agreement, and narrow/text/forced-colors
 reflow checks. The accessibility suite records axe results and
-browser/dependency versions and scans initial, populated, light, dark, and
-mobile-viewport states. See
+browser/dependency versions and scans initial, populated light/dark, mobile,
+city-error, one-city, gap/fold, missing-data, clipboard-failure,
+contrast-more, and forced-colors states. It also exercises theme preference
+and system changes, reduced motion, contrast tokens, a keyboard-driven
+journey, and Tab order. See
 [.github/QUALITY_CHECKS.md](.github/QUALITY_CHECKS.md) and
 [docs/KNOWN_DEFECTS.md](docs/KNOWN_DEFECTS.md) for scope and current gaps;
 [docs/BASELINE.md](docs/BASELINE.md) records the Phase 0 environment,

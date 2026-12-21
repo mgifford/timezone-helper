@@ -534,6 +534,9 @@ test("count edits keep focus and hash navigation supports back and forward", asy
   await expect(increase).toBeFocused();
   await expect(page.locator("#citiesTable tbody tr").filter({ hasText: "Ottawa" }))
     .toContainText("−2+");
+  await expect(page.locator("#actionStatus")).toHaveText(
+    "Ottawa now has 2 participants.",
+  );
   expect(await page.evaluate(() => window.__hashChanges)).toBe(0);
 
   const remove = page
@@ -543,6 +546,7 @@ test("count edits keep focus and hash navigation supports back and forward", asy
   await remove.focus();
   await page.keyboard.press("Space");
   await expect(page.locator("#citiesTable tbody tr")).toHaveCount(2);
+  await expect(page.locator("#actionStatus")).toHaveText("Paris, France removed.");
   await expect.poll(() =>
     page.evaluate(() => document.activeElement?.getAttribute("aria-label")),
   ).toMatch(/^Remove Ottawa/);

@@ -32,13 +32,18 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <div class="header-container">
+  <header class="header-container">
     <img src="./img/timezone-logo.svg" alt="" class="logo">
     <h1>Global Meeting Time Helper</h1>
-    <button id="themeToggle" type="button" aria-label="Toggle dark mode">
-      <span id="themeIcon">🌙</span>
-    </button>
-  </div>
+    <div class="theme-picker">
+      <label for="themePreference">Color theme</label>
+      <select id="themePreference">
+        <option value="system">System</option>
+        <option value="light">Light</option>
+        <option value="dark">Dark</option>
+      </select>
+    </div>
+  </header>
   <p class="small">
     Set the meeting details, add participant cities, compare suggested times,
     then share the options. Your setup is encoded in a shareable meeting link
@@ -49,7 +54,6 @@
   id="loadError"
   class="error"
   role="alert"
-  aria-live="assertive"
   style="display:none;"
 ></div>
 
@@ -152,9 +156,9 @@
     id="addCityError"
     class="error"
     role="alert"
-    aria-live="assertive"
     style="display:none;"
   ></p>
+  <p id="actionStatus" class="small" role="status"></p>
 
   <p class="small">
     Use + and − to change a city's participant count, including to zero

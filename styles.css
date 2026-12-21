@@ -1,12 +1,13 @@
 :root {
+  color-scheme: light;
   --bg-primary: #ffffff;
   --bg-secondary: #f9fafb;
   --text-primary: #111827;
   --text-secondary: #374151;
   --text-muted: #4b5563;
-  --border-color: #d4d4d8;
+  --border-color: #6b7280;
   --table-header-bg: #e5e7eb;
-  --input-border: #9ca3af;
+  --input-border: #6b7280;
   --button-bg: #111827;
   --button-hover-bg: #1f2937;
   --button-text: #f9fafb;
@@ -20,12 +21,13 @@
 }
 
 [data-theme="dark"] {
+  color-scheme: dark;
   --bg-primary: #0f172a;
   --bg-secondary: #1e293b;
   --text-primary: #f1f5f9;
   --text-secondary: #e2e8f0;
   --text-muted: #cbd5e1;
-  --border-color: #475569;
+  --border-color: #64748b;
   --table-header-bg: #1e293b;
   --input-border: #64748b;
   --button-bg: #1d4ed8;
@@ -52,12 +54,13 @@ body {
 .header-container {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 0.75rem;
   margin-bottom: 0.3rem;
 }
 
 .header-container h1 {
-  flex: 1;
+  flex: 1 1 12rem;
   min-width: 0;
 }
 
@@ -220,6 +223,17 @@ select {
   color: var(--text-primary);
 }
 
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--focus-color);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
 /* Textarea styling */
 textarea {
   width: 100%;
@@ -323,13 +337,15 @@ textarea:focus-visible,
 
 #stateStatus,
 #copyMarkdownStatus,
-#resultsStatus {
+#resultsStatus,
+#actionStatus {
   margin: 0.5rem 0 0;
 }
 
 #stateStatus:empty,
 #copyMarkdownStatus:empty,
-#resultsStatus:empty {
+#resultsStatus:empty,
+#actionStatus:empty {
   margin: 0;
 }
 
@@ -389,6 +405,8 @@ caption {
 /* Link color with good contrast */
 a {
   color: var(--link-color);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
 }
 
 a:focus-visible {
@@ -396,22 +414,25 @@ a:focus-visible {
   outline-offset: 2px;
 }
 
-/* Theme toggle button */
-#themeToggle {
-  flex-shrink: 0;
-  padding: 0.5rem;
-  border-radius: 50%;
-  width: 2.5rem;
-  height: 2.5rem;
+/* Explicit color-theme preference */
+.theme-picker {
   display: flex;
   align-items: center;
-  justify-content: center;
-  font-size: 1.2rem;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-left: auto;
+  max-width: 100%;
 }
 
-#themeToggle:hover {
-  transform: scale(1.05);
+.theme-picker label {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
+.theme-picker select {
+  font-size: 0.85rem;
+  max-width: 100%;
 }
 
 /* Optional visually hidden text helper if you need it later */
@@ -554,6 +575,7 @@ a:focus-visible {
   input[type="time"],
   select {
     min-height: 2.75rem; /* ≈ 44 px */
+    height: 2.75rem;
     width: 100%;
     box-sizing: border-box;
   }
@@ -571,10 +593,10 @@ a:focus-visible {
     padding: 0;
   }
 
-  /* Theme-toggle remains in normal flow with a larger mobile target. */
-  #themeToggle {
-    width: 2.75rem;
-    height: 2.75rem;
+  /* The theme picker stays in normal flow with a larger mobile target. */
+  .theme-picker select {
+    width: auto;
+    font-size: 1rem;
   }
 
   /* Textarea fills full width */
@@ -594,5 +616,81 @@ a:focus-visible {
   .logo {
     width: 36px;
     height: 36px;
+  }
+}
+
+@media (prefers-contrast: more), (prefers-contrast: custom) {
+  :root {
+    --bg-secondary: #ffffff;
+    --text-primary: #000000;
+    --text-secondary: #111827;
+    --text-muted: #1f2937;
+    --border-color: #374151;
+    --table-header-bg: #e5e7eb;
+    --input-border: #111827;
+    --link-color: #1e3a8a;
+    --focus-color: #1d4ed8;
+    --error-color: #991b1b;
+  }
+
+  [data-theme="dark"] {
+    --bg-secondary: #0f172a;
+    --text-primary: #ffffff;
+    --text-secondary: #f8fafc;
+    --text-muted: #f1f5f9;
+    --border-color: #cbd5e1;
+    --table-header-bg: #1e293b;
+    --input-border: #e2e8f0;
+    --link-color: #bfdbfe;
+    --focus-color: #bfdbfe;
+    --error-color: #fecaca;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media (forced-colors: active) {
+  body {
+    background: Canvas;
+    color: CanvasText;
+  }
+
+  .card,
+  .table-scroll,
+  th,
+  td,
+  input,
+  select,
+  textarea,
+  button {
+    border-color: CanvasText;
+  }
+
+  button {
+    background: ButtonFace;
+    color: ButtonText;
+  }
+
+  a {
+    color: LinkText;
+  }
+
+  .badge {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
+
+  :focus-visible {
+    outline: 2px solid Highlight;
   }
 }
