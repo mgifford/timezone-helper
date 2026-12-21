@@ -8,10 +8,9 @@
 
 ## Social Media Preview Image
 
-**world-map-timezone.png** - World map showing time zones with participant locations.
-- Used for social media sharing (Open Graph and Twitter Cards)
-- Shows the visual concept of the tool (global timezone comparison)
-- Simplified map design optimized for social media previews
+No social preview PNG is currently committed. The page therefore uses title,
+description and URL metadata without an image. Do not add an image reference
+until the asset exists and has been checked.
 
 **Specifications for social preview images:**
 - Dimensions: 1200 × 630 pixels (optimal for Facebook/LinkedIn/Twitter)
@@ -22,5 +21,6 @@
 
 ## Map Assets
 
-**world-map-timezone.svg** - SVG version of the participant map (if present)
-- Scalable vector format of the timezone world map
+**world-map-timezone.svg** – the detailed time-zone base map used by the
+participant map. Its projection does not currently match the participant
+overlay; see [issue #5](https://github.com/mgifford/timezone-helper/issues/5).

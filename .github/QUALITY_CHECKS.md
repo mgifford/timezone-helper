@@ -1,230 +1,124 @@
-# Quality Checks Workflow
+# Quality and Accessibility Checks
 
-This repository includes automated quality checks for the static HTML site using GitHub Actions.
+The repository has a deterministic local test harness and GitHub Actions
+workflows for HTML validation, unit/data tests, browser smoke tests,
+accessibility-focused axe scans, documentation links, and security checks.
+These checks are regression signals, not a claim of WCAG conformance.
 
-## Overview
+## Workflows
 
-The workflow runs three types of checks:
+[quality-checks.yml](workflows/quality-checks.yml) runs on pushes to `main`,
+ordinary pull requests targeting `main`, and manual dispatch:
 
-1. **HTML Validation** - Validates HTML syntax and best practices
-2. **Accessibility Testing** - WCAG 2.2 AA compliance checks
-3. **Security Checks** - Scans for security issues and tracking scripts
+- **Static, unit and data checks:** `npm ci`, HTML validation, local Markdown
+  link check, Node unit tests, and city-data checks.
+- **Browser and accessibility tests:** `npm ci`, Playwright browser
+  installation, smoke tests, and axe scans. The job uploads the HTML report,
+  JSON results, traces, screenshots, videos, and attached axe artifacts for 14
+  days even when a test fails.
+- **Security checks:** tracked source checks for secret patterns, unsafe
+  JavaScript warnings, tracking domains, external-link attributes, and
+  mixed-content warnings.
+- **Quality report summary:** a compact summary of the three job results.
 
-## Workflow Triggers
+Workflow action references are pinned to full commit SHAs. The workflow declares
+read-only repository permissions and uses `persist-credentials: false`.
 
-The quality checks run automatically on:
-- Push to `main` branch
-- Pull requests to `main` branch
+[a11y-scan.yml](workflows/a11y-scan.yml) is a separate **manual-only** GitHub
+accessibility scanner. It uses a maintainer-provided `GH_TOKEN` because the
+default Actions token cannot perform its issue/PR operations. Do not add a
+push, pull-request, or schedule trigger without reviewing the action and its
+permissions again.
 
-## Checks Performed
+## Local setup and commands
 
-### 1. HTML Validation
+Use the Node.js version in [.nvmrc](../.nvmrc). The package supports Node.js
+22.22 or newer. Install exactly the versions in
+[package-lock.json](../package-lock.json):
 
-Uses `html-validate` to check:
-- Valid HTML5 syntax
-- Proper element nesting
-- Required attributes
-- Duplicate IDs
-- WCAG-related HTML issues
-
-**Configuration:** [.htmlvalidate.json](.htmlvalidate.json)
-
-**Failure conditions:** 
-- Any HTML syntax errors
-- Missing required attributes
-- Invalid element usage
-
-### 2. Accessibility Testing
-
-Uses Playwright with axe-core to test:
-- WCAG 2.0 Level A & AA
-- WCAG 2.1 Level A & AA
-- WCAG 2.2 Level AA
-
-**Test file:** [tests/accessibility.spec.js](tests/accessibility.spec.js)
-
-**Failure conditions:**
-- Critical accessibility violations
-- Serious accessibility violations
-
-**Warning conditions (non-blocking):**
-- Moderate violations
-- Minor violations
-
-**Pages tested:**
-- Home page (index.html)
-- Add more pages in `tests/accessibility.spec.js` as needed
-
-### 3. Security Checks
-
-Uses a custom Python script to check:
-- No hardcoded API keys, tokens, or secrets
-- No third-party tracking scripts (Google Analytics, Facebook Pixel, etc.)
-- No unsafe JavaScript patterns (`eval()`, etc.)
-- External links have proper security attributes
-- No mixed content (HTTP resources on HTTPS pages)
-- Missing Subresource Integrity (SRI) on external scripts
-
-**Script:** [.github/scripts/security-check.py](.github/scripts/security-check.py)
-
-**Failure conditions:**
-- Hardcoded secrets detected
-- Third-party tracking scripts found
-
-**Warning conditions (non-blocking):**
-- HTTP resources (should use HTTPS)
-- Missing SRI attributes
-- Unsafe JavaScript patterns
-
-## Running Checks Locally
-
-### Prerequisites
-
-Install dependencies:
-```bash
-npm install
-```
-
-### Run All Checks
-
-```bash
+```sh
+npm ci
+npx playwright install --with-deps chromium firefox webkit
 npm run quality:all
 ```
 
-### Run Individual Checks
+Individual commands:
 
-**HTML Validation:**
-```bash
-npm run validate:html
-```
+| Command | What it checks |
+|---|---|
+| `npm run validate:html` | All root HTML files using [.htmlvalidate.json](../.htmlvalidate.json) |
+| `npm run check:docs` | Relative Markdown links resolve; external URLs are not requested |
+| `npm run test:unit` | Pure helper behavior via Node's test runner |
+| `npm run test:data` | Dataset counts, fields, coordinates, identifiers, stable labels/slugs, and known-defect inventory |
+| `npm run test:e2e` | Initial state, explicit city entry, populated suggestions and Markdown, and local assets |
+| `npm run test:accessibility` | Axe scans and semantic checks in initial, populated, light, dark, and mobile states |
+| `npm run security:check` | Python tracking/resource checks plus the Node source security scan |
+| `npm run quality:all` | All non-security-script failures plus `security:check`; excludes the CI-only reporting wrapper |
 
-**Accessibility Tests:**
-```bash
-# Start a local server first
-python3 -m http.server 8080 &
+Playwright starts [tests/server.mjs](../tests/server.mjs) automatically on
+`127.0.0.1:4173`. The server exposes the repository at both `/` and
+`/timezone-helper/` so the deployment subpath is exercised. It requires no
+separate terminal or background process. To point tests at another server, set
+`BASE_URL`; Playwright then does not start its own server.
+In that mode the root-mount smoke test is skipped, because an arbitrary server
+is only guaranteed to expose the configured app URL, not the origin root.
 
-# Run tests
-npm run test:accessibility
+The test clock is fixed to `2026-07-15T20:00:00Z`, the browser timezone to
+`America/Toronto`, and the locale to `en-CA`. Each test gets a fresh browser
+context. `npm test` still runs every Playwright test; the numbered commands let
+CI and contributors run focused suites.
 
-# Stop the server
-killall python3
-```
+## Accessibility scan contract
 
-**Security Checks:**
-```bash
-npm run security:check
-```
+- Scopes: initial page, populated results with date/time/length, light theme,
+  dark theme, and the 375×667 mobile baseline.
+- Projects: Chromium, Firefox, desktop WebKit, Pixel 5, and iPhone 12 profiles.
+- Axe tags: `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, and `wcag22aa`.
+- Any returned violation fails the test regardless of axe's impact label.
+  There are no blanket rule exclusions.
+- Each scan attaches JSON with the URL, project, browser and dependency
+  versions, tags, violations, incomplete results, passing rule IDs/counts, and
+  inapplicable rules. Selectors, HTML snippets, impact, help links, and tags
+  are retained for each violation or incomplete result.
+- `incomplete` means axe could not decide; it remains in artifacts for human
+  review and is not reported as a pass.
+- Scan tests do not treat `passes` as conformance, and a clean scan is not
+  evidence that manual barriers are absent.
 
-## Viewing Test Reports
+The automated suite does not cover every state or criterion. See
+[ACCESSIBILITY.md](../ACCESSIBILITY.md) for required manual keyboard, screen
+reader, zoom, forced-colors, reduced-motion, and preference testing.
 
-When accessibility tests run in CI, they generate an HTML report that's uploaded as an artifact.
+## Known limitations and baseline
 
-To view the report:
-1. Go to the Actions tab in GitHub
-2. Click on the workflow run
-3. Download the `accessibility-report` artifact
-4. Extract and open `index.html` in a browser
+The suite is a starting baseline, not a finished audit:
 
-## Configuration
+- The accessibility scans use one browser engine at a time and do not simulate
+  assistive technology speech or a complete keyboard journey.
+- The mobile baseline covers the initial page at 375×667; populated-result
+  reflow is a known defect tracked in issue #17.
+- Axe checks a subset of WCAG and does not decide every requirement.
+- The unit suite exercises current legacy helpers; there is not yet a complete
+  deterministic timezone-conversion/scoring model.
+- The smoke test characterizes the current city-entry flow, including the
+  known blur behavior. Issues #4/#17 will replace that flow and its smoke path.
+- The native browser data is not a pinned IANA rules engine; that work is
+  tracked in issue #13.
 
-### Adding More Pages to Test
+[docs/KNOWN_DEFECTS.md](../docs/KNOWN_DEFECTS.md) lists the known failures by
+tracking issue. [tests/fixtures/known-defects.json](../tests/fixtures/known-defects.json)
+contains their reproducible descriptions. Expected-failure assertions and
+permanently skipped tests are intentionally not part of the baseline.
 
-Edit `tests/accessibility.spec.js` and add entries to the `pagesToTest` array:
+## Changing the checks
 
-```javascript
-const pagesToTest = [
-  { url: '/', name: 'Home Page', path: 'index.html' },
-  { url: '/about.html', name: 'About Page', path: 'about.html' },
-  // Add more pages here
-];
-```
-
-### Adjusting HTML Validation Rules
-
-Edit `.htmlvalidate.json` to customize rules. See [html-validate documentation](https://html-validate.org/rules/index.html).
-
-### Modifying Security Checks
-
-Edit `.github/scripts/security-check.py` to:
-- Add/remove tracking domains from `TRACKING_DOMAINS`
-- Add allowed CDN domains to `ALLOWED_DOMAINS`
-- Adjust patterns for secret detection
-
-### Changing Severity Levels
-
-In `.github/workflows/quality-checks.yml`, you can adjust what causes failures:
-
-- Change `continue-on-error: false` to `continue-on-error: true` to make a check non-blocking
-- Adjust the accessibility test to fail on different severity levels by editing `tests/accessibility.spec.js`
-
-## Understanding Results
-
-### Accessibility Violation Levels
-
-- **Critical** 🔴: Serious barriers, build fails
-- **Serious** 🟠: Major issues, build fails  
-- **Moderate** 🟡: Notable issues, warning only
-- **Minor** 🔵: Best practice suggestions, info only
-
-### Common Violations and Fixes
-
-**Missing alt text on images:**
-```html
-<!-- Bad -->
-<img src="photo.jpg">
-
-<!-- Good -->
-<img src="photo.jpg" alt="Description of the image">
-```
-
-**Missing form labels:**
-```html
-<!-- Bad -->
-<input type="text" name="email">
-
-<!-- Good -->
-<label for="email">Email:</label>
-<input type="text" id="email" name="email">
-```
-
-**Poor color contrast:**
-Use tools like [WebAIM Contrast Checker](https://webaim.org/resources/contrastchecker/) to ensure text has sufficient contrast.
-
-## Troubleshooting
-
-### Playwright Installation Issues
-
-If Playwright fails to install browsers:
-```bash
-npx playwright install --with-deps chromium
-```
-
-### Server Connection Issues
-
-If accessibility tests can't connect to the server:
-- Ensure port 8080 is not in use
-- Check firewall settings
-- Wait longer for server startup (adjust `sleep` time in workflow)
-
-### False Positives
-
-If you get false positive violations:
-1. Review the detailed violation output
-2. If valid, fix the code
-3. If invalid, you may need to adjust axe-core rules or use `axe.configure()`
-
-## Resources
-
-- [WCAG 2.2 Guidelines](https://www.w3.org/WAI/WCAG22/quickref/)
-- [html-validate Documentation](https://html-validate.org/)
-- [Playwright Testing](https://playwright.dev/)
-- [axe-core Rules](https://github.com/dequelabs/axe-core/blob/develop/doc/rule-descriptions.md)
-- [WebAIM Accessibility Resources](https://webaim.org/resources/)
-
-## Support
-
-For issues with the quality checks workflow:
-1. Check the Actions tab for detailed error logs
-2. Review the test reports and artifacts
-3. Run checks locally to reproduce issues
-4. Consult the documentation links above
+- Update the relevant fixture and test when changing data or helper behavior.
+- Keep time-dependent tests on fixed clocks and zones; do not depend on the
+  runner's wall clock, locale, or stored browser state.
+- Do not lower axe tag coverage, ignore a rule, or turn a violation into a
+  warning to make a pull request pass. Record an exception with scope, evidence,
+  owner, and review date instead.
+- Do not commit generated reports (`playwright-report/`, `test-results/`, or
+  `test-results.json`).
+- Re-run `npm run quality:all` before requesting review, then add the
+  environment, commands, results, and any manual checks to the pull request.

@@ -1,233 +1,191 @@
-import { test, expect } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { expect, test } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import {
+  APP_URL,
+  ROOT_URL,
+  openApp,
+  setMeetingParameters,
+  waitForCityData,
+} from "./helpers/app-fixtures.js";
 
-const BASE_URL = process.env.BASE_URL || 'http://localhost:8080';
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const readVersion = (packageName) =>
+  JSON.parse(
+    readFileSync(
+      path.join(ROOT, "node_modules", packageName, "package.json"),
+      "utf8",
+    ),
+  ).version;
+const axeCoreVersion = readVersion("axe-core");
+const axePlaywrightVersion = readVersion("@axe-core/playwright");
+const playwrightVersion = readVersion("@playwright/test");
 
-// Configure test behavior
-test.describe.configure({ mode: 'parallel' });
+const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+const POPULATED_URL = `${APP_URL}#/utc/paris_fr/ottawa_ca`;
 
-/**
- * Test configuration for different pages
- * Add more pages here as needed
- */
-const pagesToTest = [
-  { url: '/', name: 'Home Page', path: 'index.html' },
-  // Add more pages as needed:
-  // { url: '/about.html', name: 'About Page', path: 'about.html' },
-];
-
-/**
- * Helper function to categorize violations by severity
- */
-function categorizeViolations(violations) {
+function serializeRule(rule) {
   return {
-    critical: violations.filter(v => v.impact === 'critical'),
-    serious: violations.filter(v => v.impact === 'serious'),
-    moderate: violations.filter(v => v.impact === 'moderate'),
-    minor: violations.filter(v => v.impact === 'minor'),
+    id: rule.id,
+    impact: rule.impact,
+    description: rule.description,
+    help: rule.help,
+    helpUrl: rule.helpUrl,
+    tags: rule.tags,
+    nodes: rule.nodes.map((node) => ({
+      target: node.target,
+      html: node.html,
+      failureSummary: node.failureSummary,
+      impact: node.impact,
+    })),
   };
 }
 
-/**
- * Helper function to format violation details
- */
-function formatViolation(violation) {
-  const nodes = violation.nodes.map(node => ({
-    target: node.target.join(' > '),
-    html: node.html,
-    failureSummary: node.failureSummary,
+async function scanAndAttach(page, label, testInfo) {
+  const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+  const browser = page.context().browser();
+  const artifact = {
+    label,
+    url: page.url(),
+    project: testInfo.project.name,
+    browserName: browser?.browserType().name(),
+    browserVersion: browser?.version(),
+    playwrightVersion,
+    axeCoreVersion,
+    axePlaywrightVersion,
+    tags: WCAG_TAGS,
+    violations: results.violations.map(serializeRule),
+    incomplete: results.incomplete.map(serializeRule),
+    passes: results.passes.map((rule) => ({
+      id: rule.id,
+      nodeCount: rule.nodes.length,
+    })),
+    inapplicable: results.inapplicable.map((rule) => rule.id),
+  };
+
+  await testInfo.attach(`${label}-axe.json`, {
+    body: JSON.stringify(artifact, null, 2),
+    contentType: "application/json",
+  });
+
+  const summary = results.violations.map((rule) => ({
+    id: rule.id,
+    impact: rule.impact,
+    nodes: rule.nodes.map((node) => node.target),
   }));
-  
-  return {
-    id: violation.id,
-    impact: violation.impact,
-    description: violation.description,
-    help: violation.help,
-    helpUrl: violation.helpUrl,
-    tags: violation.tags,
-    nodes: nodes,
-  };
+
+  expect(
+    results.violations,
+    `${label} has axe violations: ${JSON.stringify(summary, null, 2)}`,
+  ).toEqual([]);
 }
 
-// Run tests for each page
-for (const page of pagesToTest) {
-  test.describe(`Accessibility: ${page.name}`, () => {
-    
-    test('should not have critical or serious WCAG 2.2 AA violations', async ({ page: browserPage }) => {
-      // Navigate with retry logic
-      let retries = 3;
-      while (retries > 0) {
-        try {
-          await browserPage.goto(`${BASE_URL}${page.url}`, { 
-            waitUntil: 'networkidle',
-            timeout: 10000 
-          });
-          break;
-        } catch (error) {
-          retries--;
-          if (retries === 0) throw error;
-          await new Promise(resolve => setTimeout(resolve, 1000));
-        }
-      }
-      
-      // Wait for page to be ready
-      await browserPage.waitForLoadState('domcontentloaded');
-      
-      // Run axe accessibility scan
-      const accessibilityScanResults = await new AxeBuilder({ page: browserPage })
-        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-        .analyze();
-      
-      const categorized = categorizeViolations(accessibilityScanResults.violations);
-      
-      // Log all violations for visibility
-      if (accessibilityScanResults.violations.length > 0) {
-        console.log(`\n=== Accessibility Violations for ${page.name} ===\n`);
-        
-        if (categorized.critical.length > 0) {
-          console.log('🔴 CRITICAL VIOLATIONS:');
-          categorized.critical.forEach(v => console.log(JSON.stringify(formatViolation(v), null, 2)));
-        }
-        
-        if (categorized.serious.length > 0) {
-          console.log('\n🟠 SERIOUS VIOLATIONS:');
-          categorized.serious.forEach(v => console.log(JSON.stringify(formatViolation(v), null, 2)));
-        }
-        
-        if (categorized.moderate.length > 0) {
-          console.log('\n🟡 MODERATE VIOLATIONS (warnings):');
-          categorized.moderate.forEach(v => console.log(JSON.stringify(formatViolation(v), null, 2)));
-        }
-        
-        if (categorized.minor.length > 0) {
-          console.log('\n🔵 MINOR VIOLATIONS (info):');
-          categorized.minor.forEach(v => console.log(JSON.stringify(formatViolation(v), null, 2)));
-        }
-      } else {
-        console.log(`✅ No accessibility violations found for ${page.name}`);
-      }
-      
-      // Fail on critical or serious violations
-      const failingViolations = [...categorized.critical, ...categorized.serious];
-      
-      if (failingViolations.length > 0) {
-        const summary = `Found ${categorized.critical.length} critical and ${categorized.serious.length} serious accessibility violations`;
-        console.error(`\n❌ ${summary}\n`);
-      }
-      
-      expect(failingViolations, 
-        `${page.name} has ${categorized.critical.length} critical and ${categorized.serious.length} serious accessibility violations. See console output for details.`
-      ).toHaveLength(0);
-    });
-    
-    test('should have valid page title', async ({ page: browserPage }) => {
-      await browserPage.goto(`${BASE_URL}${page.url}`, { waitUntil: 'domcontentloaded' });
-      
-      const title = await browserPage.title();
-      expect(title).toBeTruthy();
-      expect(title.length).toBeGreaterThan(0);
-      expect(title).not.toBe('Document'); // Default title
-    });
-    
-    test('should have proper heading structure', async ({ page: browserPage }) => {
-      await browserPage.goto(`${BASE_URL}${page.url}`, { waitUntil: 'domcontentloaded' });
-      
-      // Check for h1
-      const h1Count = await browserPage.locator('h1').count();
-      expect(h1Count, 'Page should have exactly one h1 element').toBe(1);
-      
-      // Verify h1 has content
-      const h1Text = await browserPage.locator('h1').first().textContent();
-      expect(h1Text?.trim().length, 'h1 should have text content').toBeGreaterThan(0);
-    });
-    
-    test('should have lang attribute on html element', async ({ page: browserPage }) => {
-      await browserPage.goto(`${BASE_URL}${page.url}`, { waitUntil: 'domcontentloaded' });
-      
-      const htmlLang = await browserPage.locator('html').getAttribute('lang');
-      expect(htmlLang, 'HTML element should have a lang attribute').toBeTruthy();
-    });
-    
-    test('should not have any automatically detectable broken links', async ({ page: browserPage }) => {
-      await browserPage.goto(`${BASE_URL}${page.url}`, { waitUntil: 'domcontentloaded' });
-      
-      // Get all links
-      const links = await browserPage.locator('a[href]').all();
-      const internalLinks = [];
-      
-      for (const link of links) {
-        const href = await link.getAttribute('href');
-        if (href && !href.startsWith('http') && !href.startsWith('mailto:') && !href.startsWith('#')) {
-          internalLinks.push(href);
-        }
-      }
-      
-      // Just log internal links for awareness
-      if (internalLinks.length > 0) {
-        console.log(`Internal links found on ${page.name}:`, internalLinks);
-      }
-    });
-  });
-}
-
-// ---------------------------------------------------------------------------
-// Mobile-viewport tests
-// Validates that the app is usable on a typical smartphone screen (375 × 667)
-// and that key interactive elements meet touch-target requirements (≥ 44 px).
-// ---------------------------------------------------------------------------
-
-test.describe('Mobile viewport – Home Page', () => {
-  const MOBILE_WIDTH  = 375;
-  const MOBILE_HEIGHT = 667;
-  const MIN_TOUCH_TARGET = 44; // pixels
-
+test.describe("Accessibility: initial page", () => {
   test.beforeEach(async ({ page }) => {
-    await page.setViewportSize({ width: MOBILE_WIDTH, height: MOBILE_HEIGHT });
-    await page.goto(`${BASE_URL}/`, { waitUntil: 'domcontentloaded' });
+    await openApp(page);
   });
 
-  test('page renders without horizontal scroll', async ({ page }) => {
-    const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
-    const clientWidth = await page.evaluate(() => document.documentElement.clientWidth);
-    expect(scrollWidth, 'Page should not overflow horizontally on mobile').toBeLessThanOrEqual(clientWidth + 2);
+  test("has no automatically detectable WCAG 2.2 A/AA violations", async ({
+    page,
+  }, testInfo) => {
+    await scanAndAttach(page, "initial", testInfo);
   });
 
-  test('Add city button meets minimum touch target height', async ({ page }) => {
-    const btn = page.locator('button[type="submit"]').first();
-    const box = await btn.boundingBox();
-    expect(box, 'Add city button should be visible').not.toBeNull();
-    expect(box.height, `Add city button height should be ≥ ${MIN_TOUCH_TARGET}px`).toBeGreaterThanOrEqual(MIN_TOUCH_TARGET);
+  test("has a meaningful page title", async ({ page }) => {
+    await expect(page).toHaveTitle("Global Meeting Time Helper");
   });
 
-  test('theme toggle button meets minimum touch target size', async ({ page }) => {
-    const btn = page.locator('#themeToggle');
-    const box = await btn.boundingBox();
-    expect(box, 'Theme toggle should be visible').not.toBeNull();
-    expect(box.width,  `Theme toggle width should be ≥ ${MIN_TOUCH_TARGET}px`).toBeGreaterThanOrEqual(MIN_TOUCH_TARGET);
-    expect(box.height, `Theme toggle height should be ≥ ${MIN_TOUCH_TARGET}px`).toBeGreaterThanOrEqual(MIN_TOUCH_TARGET);
+  test("has one non-empty level-one heading", async ({ page }) => {
+    const h1 = page.locator("h1");
+    await expect(h1).toHaveCount(1);
+    await expect(h1).toContainText("Global Meeting Time Helper");
   });
 
-  test('city input meets minimum touch target height', async ({ page }) => {
-    const input = page.locator('#cityInput');
-    const box = await input.boundingBox();
-    expect(box, 'City input should be visible').not.toBeNull();
-    expect(box.height, `City input height should be ≥ ${MIN_TOUCH_TARGET}px`).toBeGreaterThanOrEqual(MIN_TOUCH_TARGET);
+  test("declares the page language", async ({ page }) => {
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  });
+});
+
+test("Accessibility: populated light-theme results have no axe WCAG 2.2 A/AA violations", async ({
+  page,
+}, testInfo) => {
+  await openApp(page, { url: POPULATED_URL });
+  await setMeetingParameters(page, {
+    date: "2026-07-15",
+    time: "19:00",
+    length: 90,
+  });
+  await expect(page.locator("#suggestionsContainer table")).not.toHaveCount(0);
+
+  await scanAndAttach(page, "populated-light", testInfo);
+});
+
+test("Accessibility: populated dark-theme results have no axe WCAG 2.2 A/AA violations", async ({
+  page,
+}, testInfo) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await openApp(page, { url: POPULATED_URL });
+  await setMeetingParameters(page, {
+    date: "2026-07-15",
+    time: "19:00",
+    length: 90,
+  });
+  await expect(page.locator("#suggestionsContainer table")).not.toHaveCount(0);
+
+  // The current theme uses a short color transition. Let it finish before scanning.
+  await page.waitForTimeout(600);
+
+  await scanAndAttach(page, "populated-dark", testInfo);
+});
+
+test.describe("Mobile viewport", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await openApp(page);
   });
 
-  test('no critical or serious accessibility violations at mobile viewport', async ({ page }) => {
-    const accessibilityScanResults = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-      .analyze();
+  test("initial page fits the viewport without horizontal scrolling", async ({
+    page,
+  }) => {
+    const dimensions = await page.evaluate(() => ({
+      clientWidth: document.documentElement.clientWidth,
+      scrollWidth: document.documentElement.scrollWidth,
+    }));
+    expect(dimensions.scrollWidth).toBeLessThanOrEqual(dimensions.clientWidth + 2);
+  });
 
-    const critical = accessibilityScanResults.violations.filter(v => v.impact === 'critical');
-    const serious  = accessibilityScanResults.violations.filter(v => v.impact === 'serious');
-
-    if (critical.length || serious.length) {
-      console.log('Mobile a11y violations:', JSON.stringify([...critical, ...serious], null, 2));
+  test("key initial controls meet the project touch-target target", async ({
+    page,
+  }) => {
+    for (const selector of [
+      '#addCityForm button[type="submit"]',
+      "#themeToggle",
+      "#cityInput",
+    ]) {
+      const box = await page.locator(selector).boundingBox();
+      expect(box, `${selector} should be visible`).not.toBeNull();
+      expect(box.height, `${selector} height`).toBeGreaterThanOrEqual(44);
+      if (selector === "#themeToggle") {
+        expect(box.width, `${selector} width`).toBeGreaterThanOrEqual(44);
+      }
     }
-
-    expect([...critical, ...serious],
-      `Found ${critical.length} critical and ${serious.length} serious a11y violations at mobile viewport`
-    ).toHaveLength(0);
   });
+
+  test("has no axe WCAG 2.2 A/AA violations at mobile viewport", async ({
+    page,
+  }, testInfo) => {
+    await scanAndAttach(page, "initial-mobile", testInfo);
+  });
+});
+
+test("Accessibility: root mount still reaches the app", async ({ page }) => {
+  test.skip(
+    !ROOT_URL,
+    "The managed local test server is the only mount guaranteed to expose the origin root.",
+  );
+  await openApp(page, { url: ROOT_URL });
+  await waitForCityData(page);
+  await expect(page.locator("#cityDatalist option").first()).toBeAttached();
 });

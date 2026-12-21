@@ -8,7 +8,7 @@ You can host it directly on GitHub Pages. There is no backend: everything runs i
 
 ## What it does
 
-- Lets you pick cities from a precomputed list (`data/timezones-filtered.json`) via autocomplete.
+- Lets you pick cities from a precomputed list (`data/timezones-complete.json`) via autocomplete.
 - Groups people by time zone (multiple cities can share a zone).
 - Lets you assign a **weight** (number of people) to each time zone.
 - Suggests **meeting times** that minimise pain across participants, taking into account:
@@ -37,7 +37,7 @@ Each entry looks like:
 {
   "city": "Ottawa",
   "tz": "America/Toronto",
-  "countryName": "Canada",
+  "country": "Canada",
   "countryCode": "CA",
   "lat": 45.4215,
   "lon": -75.6972,
@@ -102,13 +102,17 @@ Rules:
 ### 1. Add cities
 
 - Start typing in the **city input**.
-- The autocomplete datalist is populated from `timezones-filtered.json`.
+- The autocomplete datalist is populated from `timezones-complete.json`.
 - When you select an exact city name, it is **auto-added**; you do not need to click “Add city”.
 - The first time the page loads, the app will:
   - Try to detect your browser’s timezone (`USER_TZ`).
   - Find a representative city in that timezone.
   - Auto-add that city and suggest it in the input.
   - The assumption: the person configuring the poll will also be attending.
+
+The current entry flow also auto-commits on blur and can lose an invalid value.
+That behavior is being replaced by an explicit add action in
+[issue #4](https://github.com/mgifford/timezone-helper/issues/4).
 
 ### 2. Time zones & participants table
 
@@ -129,9 +133,11 @@ If all participants share the same timezone, the suggestion logic still runs, bu
 
 ### 3. Meeting parameters
 
-- **Date (UTC, optional)**  
-  - Leave empty to search “today” from a UTC perspective.
-  - If set, all times (both UTC and local) are computed for that calendar date, including Daylight Savings offsets.
+- **Date (optional)**
+  - Leave empty to use the current UTC date. This is not a generic weekday pattern.
+  - The current code uses the date as a UTC date for automatic slots, but as the
+    organizer’s local date for the proposed slot. That inconsistency is tracked
+    in [issue #14](https://github.com/mgifford/timezone-helper/issues/14).
 
 - **My timezone**  
   - Checkbox (checked by default).
@@ -148,7 +154,11 @@ If all participants share the same timezone, the suggestion logic still runs, bu
   - Simple select or number input.
   - Used to compute end times and scoring.
 
-The app uses `Intl.DateTimeFormat` with a `timeZone` per city, so DST offsets for that date/time are handled by the browser.
+The app uses `Intl.DateTimeFormat` with a `timeZone` per city. Offsets therefore
+depend on the browser’s time-zone data; stale or inconsistent runtime data and
+wall-clock edge cases are tracked in
+[issue #13](https://github.com/mgifford/timezone-helper/issues/13) and
+[issue #14](https://github.com/mgifford/timezone-helper/issues/14).
 
 ### 4. Suggested meeting times
 
@@ -168,7 +178,7 @@ When at least two time zones are added, the **“Suggested meeting times”** se
 The UI then shows:
 
 - **Option A**, **Option B**: two best-scoring automatic slots.
-- **Option C (organizer's chosen time)**: if the “Set time” checkbox is checked and a time is provided.
+- **Option C (organizer's chosen time)**: if the “My timezone” checkbox is checked and a time is provided.
 - For each option:
   - If a **date is chosen**:
     - `Start: YYYY-MM-DD HH:MM UTC; length N minutes.`
@@ -188,39 +198,21 @@ Per city, you see:
 
 ---
 
-## Daylight Savings handling
+## Daylight-saving handling
 
-### Where it applies
+The app no longer hard-codes separate European and North American transition
+rules. It uses the browser’s `Intl.DateTimeFormat` data for every city, inspects
+the selected year for offset changes, and uses the city’s `observesDst` flag
+when deciding whether to show a reminder. The Markdown export and the
+suggestion table show the detected transition dates and may show either
+`Upcoming daylight savings change within about a month.` or
+`This is in the first week after a daylight savings change.`
 
-DST awareness is only applied to zones in:
-
-- `Europe/*`
-- `America/*`
-
-and only when `observesDst` is true for that city.
-
-### What is displayed
-
-For each DST-observing city:
-
-- In the **GitHub Markdown**:
-  - Always show a reminder of the DST rule, for example:
-    - `Daylight Savings (Last Sunday in March & October)`
-    - `Daylight Savings (Second Sunday in March & First Sunday in November)`
-  - If the reference date (chosen date or today, if no date) is:
-    - Within ~30 days before a DST change:  
-      `_(Upcoming daylight savings change within about a month.)_`
-    - Within the first week after a DST change:  
-      `**This is in the first week after a daylight savings change.**`
-- In the **Suggested meeting times** table:
-  - The same “upcoming” or “first week after” messages appear in the “Comment” column for that city.
-
-Internally, the app:
-
-- Computes EU DST as “last Sunday in March & October”.
-- Computes NA DST as “second Sunday in March & first Sunday in November”.
-- Uses the selected date (if any) or today’s date as the **reference date** for these checks.
-- Uses `Intl.DateTimeFormat` for actual local-time conversions at the meeting time.
+These messages are informational only. The current detection does not safely
+handle time-zone rule changes or nonexistent and repeated wall-clock times. See
+[issue #13](https://github.com/mgifford/timezone-helper/issues/13) and
+[issue #14](https://github.com/mgifford/timezone-helper/issues/14) before
+relying on the output near a transition.
 
 ---
 
@@ -231,18 +223,17 @@ Click “Copy Markdown” and paste into a GitHub issue comment. You will get so
 ```markdown
 We are trying to schedule a call. Here are the proposed options:
 
-1. **Option A**: 14:00 UTC (60 minutes)
-   - Paris: 15:00-16:00 (3:00-4:00pm) - Daylight Savings (Last Sunday in March & October) _(Upcoming daylight savings change within about a month.)_
-   - Ottawa: 09:00-10:00 (9:00-10:00am) - Daylight Savings (Second Sunday in March & First Sunday in November)
-   - Vancouver: 06:00-07:00 (6:00-7:00am) - Daylight Savings (Second Sunday in March & First Sunday in November)
+1. **Option A**: 2026-07-15 14:00 UTC (60 minutes)
+   - Paris: 16:00-17:00 (4:00-5:00pm) - Observes DST (2026-03-29 & 2026-10-25)
+   - Ottawa: 10:00-11:00 (10:00-11:00am) - Observes DST (2026-03-08 & 2026-11-01)
 
-2. **Option B (organizer's chosen time)**: 20:00 UTC (60 minutes)
+2. **Option B (organizer's chosen time)**: 2026-07-15 20:00 UTC (60 minutes)
    - ...
 
 Please vote by reacting to this comment:
-- 👍 for Option A
-- 👀 for Option B
-- ❓ for Option C
+- ❤️ for Option A
+- 🚀 for Option B
+- 👀 for Option C
 
 _Generated by a static GitHub Pages tool. TODO: optional GitHub API integration._
 ```
@@ -253,77 +244,69 @@ All cities get both 24-hour and 12-hour representations, with DST reminders wher
 
 ## Accessibility
 
-The app is being developed with **WCAG 2.2 AA** in mind:
+The project targets **WCAG 2.2 Level AA** and does not claim conformance. See
+[ACCESSIBILITY.md](ACCESSIBILITY.md) for the current scope, automated coverage,
+manual testing requirements, known gaps, and how to report a barrier.
 
-- High-contrast colour choices.
-- Clear focus outlines.
-- Logical heading structure.
-- Form labels associated with inputs.
-- ARIA live regions used for key dynamic content (e.g. error messages and suggestions).
-
-You should still run automated checks (axe, Lighthouse, etc.) and manual testing to validate against your own criteria.
+Automated checks use Playwright and axe-core on initial and populated states.
+They do not cover all WCAG requirements and cannot replace keyboard, screen
+reader, zoom, contrast, forced-colors, or cross-browser testing.
 
 ---
 
 ## Running locally
 
-Requirements:
+The application has no build step or backend. Use a local HTTP server rather
+than opening the file directly:
 
-- Any modern browser with:
-  - `Intl.DateTimeFormat` time zone support.
-  - ES2015+ JavaScript.
+```sh
+python3 -m http.server 8000
+```
 
-Steps:
+Then open `http://localhost:8000/`. The same relative URLs work when the
+repository is hosted under `https://<user>.github.io/timezone-helper/`.
 
-1. Clone the repository.
-2. Ensure `data/timezones-filtered.json` exists (and matches the expected structure).
-3. From the project root, start a simple HTTP server, for example:
+For development and automated tests:
 
-   ```sh
-   python3 -m http.server 8000
-   ```
+```sh
+npm ci
+npx playwright install --with-deps chromium firefox webkit
+npm run quality:all
+```
 
-4. Open:
+The test tooling declares Node.js 22.22 or newer and CI uses the current LTS
+from [.nvmrc](.nvmrc). Playwright starts [tests/server.mjs](tests/server.mjs)
+automatically and serves the repository at both `/` and `/timezone-helper/`.
 
-   ```text
-   http://localhost:8000/
-   ```
+Individual commands:
+
+```sh
+npm run validate:html
+npm run security:check
+npm run check:docs
+npm run test:unit
+npm run test:data
+npm run test:e2e
+npm run test:accessibility
+```
+
+The smoke suite covers initialization, explicit city entry, populated options,
+Markdown output, and local asset responses. The accessibility suite records
+axe results and browser/dependency versions and scans initial, populated,
+light, dark, and mobile-viewport states. See
+[.github/QUALITY_CHECKS.md](.github/QUALITY_CHECKS.md) and
+[docs/KNOWN_DEFECTS.md](docs/KNOWN_DEFECTS.md) for scope and current gaps;
+[docs/BASELINE.md](docs/BASELINE.md) records the Phase 0 environment,
+commands, and results.
 
 ---
 
-## Social Media Optimization
+## Social sharing metadata
 
-The site includes comprehensive meta tags for optimal sharing across social platforms:
-
-### What's included
-
-- **Open Graph tags** (Facebook, LinkedIn, WhatsApp)
-- **Twitter Card tags** for rich previews
-- **SEO meta tags** for search engines
-- Theme color for mobile browsers
-- Canonical URL to prevent duplicate content issues
-
-### Social preview image
-
-Create a social preview image at `img/social-preview.png` (1200 × 630 pixels recommended).
-
-This image appears when someone shares the tool on social media. It should:
-- Clearly show the tool's purpose
-- Include readable text even at small sizes
-- Have good contrast and be visually appealing
-- Be under 1 MB in file size
-
-See [img/README.md](img/README.md) for detailed specifications.
-
-### Testing your social cards
-
-Before sharing widely, test how your cards appear:
-
-- **Facebook/LinkedIn**: [Facebook Sharing Debugger](https://developers.facebook.com/tools/debug/)
-- **Twitter**: [Twitter Card Validator](https://cards-dev.twitter.com/validator)
-- **General**: [OpenGraph.xyz](https://www.opengraph.xyz/)
-
-**Note**: After updating meta tags or images, you may need to clear the cache using the platform's debugging tools.
+The page includes Open Graph and Twitter title, description, URL, and locale
+metadata plus a canonical URL. There is currently no social preview image
+asset, so the page does not claim one. See [img/README.md](img/README.md) for
+the specifications to use before adding a verified image.
 
 ---
 
@@ -339,13 +322,20 @@ Before sharing widely, test how your cards appear:
    https://<your-username>.github.io/<your-repo>/
    ```
 
-You can share fully-encoded scheduling links directly in GitHub issues or any other context.
+The current hash link records city slugs and participant counts, but does not
+record the selected date, time, or meeting length. Reproducible meeting links
+are tracked in [issue #15](https://github.com/mgifford/timezone-helper/issues/15).
 
 ---
 
 ## Future work
 
-Planned improvements:
+The tracked roadmap is [issue #11](https://github.com/mgifford/timezone-helper/issues/11).
+Its child issues include conversion correctness, reproducible meeting links,
+fairer full-day scoring, participant management, an accessible comparison
+table, accessibility testing, map projection, and time-zone rule maintenance.
+
+Earlier ideas retained for context:
 
 - Encode the chosen date/time and organizer timezone into the URL.
 - Optional integration with the **GitHub API** to:
@@ -368,6 +358,13 @@ Run these steps periodically (suggested: every 6 months or after major DST news)
 3. Update `data/metadata.json` (`tzdbVersion`, `generatedAt`, `entryCount`).
 4. Verify the app loads correctly in a browser and DST warnings fire as expected.
 5. Run `npm run quality:all` to confirm no regressions.
+
+## License
+
+The project is licensed under the GNU Affero General Public License,
+version 3 only. See [LICENSE](LICENSE). The `package.json` licence field now
+matches the repository licence; this corrects metadata and does not relicense
+any contribution.
 
 ## AI Disclosure
 
