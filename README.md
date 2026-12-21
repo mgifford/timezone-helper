@@ -14,10 +14,10 @@ You can host it directly on GitHub Pages. There is no backend: everything runs i
 - Suggests **meeting times** that minimise pain across participants, taking into account:
   - Typical “working hours” vs early/late/night hours.
   - The number of people in each time zone.
-- Suggests an optional **organizer’s chosen time** based on your local timezone.
+- Suggests an optional **organizer’s chosen time** in the selected reference timezone.
 - Generates **Markdown** suitable for a GitHub issue comment:
   - Two automatically chosen options.
-  - An optional **organizer’s chosen time** as a third option.
+  - An optional user-proposed local time as a third option.
   - Both **24-hour** and **12-hour** formats for each city.
   - Explicit **Daylight Savings** information and warnings.
 
@@ -107,11 +107,9 @@ Rules:
 - Start typing in the **city input**.
 - The autocomplete datalist is populated from `timezones-complete.json`.
 - When you select an exact city name, it is **auto-added**; you do not need to click “Add city”.
-- The first time the page loads, the app will:
-  - Try to detect your browser’s timezone (`USER_TZ`).
-  - Find a representative city in that timezone.
-  - Auto-add that city and suggest it in the input.
-  - The assumption: the person configuring the poll will also be attending.
+- On a fresh visit the app does **not** add a participant. It detects the
+  browser’s IANA timezone for the visible, editable reference-timezone field;
+  it never infers a city.
 
 The current entry flow also auto-commits on blur and can lose an invalid value.
 That behavior is being replaced by an explicit add action in
@@ -126,7 +124,7 @@ For each row:
 - **Timezone** (e.g. `America/Toronto`)
 - **Example city** (e.g. `Ottawa`)
 - **Country**
-- **DST now**: “Yes” or “No”, derived from the bundled rules at the current instant
+- **DST at reference time**: “Yes” or “No”, derived from the bundled rules
 - **People**:
   - `−` / `+` buttons to decrease/increase.
   - The weight is reflected in the URL (`slug:7` for a city with 7 people).
@@ -136,36 +134,43 @@ If all participants share the same timezone, the suggestion logic still runs, bu
 
 ### 3. Meeting parameters
 
-- **Date (optional)**
-  - Leave empty to use the current UTC date. This is not a generic weekday pattern.
-  - The current code uses the date as a UTC date for automatic slots, but as the
-    organizer’s local date for the proposed slot. That inconsistency is tracked
-    in [issue #14](https://github.com/mgifford/timezone-helper/issues/14).
+- **Reference timezone**
+  - A visible IANA timezone selector, defaulting to the detected browser zone
+    when the bundled rules know it.
+  - The meeting date and any proposed local time are interpreted in this zone,
+    never as an implicit UTC date.
 
-- **My timezone**  
-  - Checkbox (checked by default).
-  - When checked:
-    - The time widget appears.
-    - The time is interpreted in your browser’s timezone (e.g. `America/Toronto`).
-    - The input is pre-filled with your local time rounded to the nearest hour.
-    - This becomes the **third suggestion** (“organizer’s chosen time”).
-  - When unchecked:
-    - The time widget is hidden.
-    - The third suggestion is not generated.
+- **Meeting date**
+  - A required calendar date in the reference timezone, prefilled with today’s
+    date in that zone.
+  - Clearing it shows a clear validation message instead of silently choosing
+    an illustrative date.
+
+- **Add a proposed time**
+  - Unchecked by default, with no time prefilled and no participant auto-added.
+  - When checked, enter a local time in the reference timezone. A valid time
+    becomes the optional proposed (organizer) option.
+  - A nonexistent time (a clock-forward gap) is retained and explained; the
+    automatic options still appear.
+  - A repeated time (a clock-back fold) shows the earlier and later occurrences
+    with their UTC instants and offsets. You must choose one before a proposed
+    option is generated.
 
 - **Length (minutes)**  
   - Simple select or number input.
   - Used to compute end times and scoring.
 
 The app uses locally bundled IANA 2026f transitions for offsets and DST state;
-it does not trust the browser's time-zone offset data. Wall-clock edge cases
-remain tracked in [issue #14](https://github.com/mgifford/timezone-helper/issues/14).
+it does not trust the browser's time-zone offset data. Date/time resolution is
+pure and deterministic in [src/meeting-time.js](src/meeting-time.js).
 
 ### 4. Suggested meeting times
 
 When at least two time zones are added, the **“Suggested meeting times”** section appears.
 
-- The tool scans candidate UTC start times between 06:00 and 21:00 (by default).
+- The tool scans hourly candidate start times at 06:00–21:00 in the reference
+  timezone. Expanding to the full day remains tracked in
+  [issue #16](https://github.com/mgifford/timezone-helper/issues/16).
 - For each candidate, it:
   - Converts to local time for each city.
   - Evaluates each city as:
@@ -179,16 +184,16 @@ When at least two time zones are added, the **“Suggested meeting times”** se
 The UI then shows:
 
 - **Option A**, **Option B**: two best-scoring automatic slots.
-- **Option C (organizer's chosen time)**: if the “My timezone” checkbox is checked and a time is provided.
-- For each option:
-  - If a **date is chosen**:
-    - `Start: YYYY-MM-DD HH:MM UTC; length N minutes.`
-  - If **no date is chosen**:
-    - The UI only shows the length (no synthetic date).
+- **Option C (organizer's chosen time)**: if “Add a proposed time” is checked
+  and the local time resolves to a valid instant (or a fold occurrence was
+  chosen).
+- Every option shows `Start: YYYY-MM-DD HH:MM UTC; length N minutes.` and the
+  reference zone for the meeting date.
 
 Per city, you see:
 
-- Local time range in 24-hour (`09:00-10:00`) with “(different day)” when needed.
+- Local start/end dates and times with explicit UTC offsets. A date boundary
+  shows both dates; a DST offset change shows both offsets.
 - Number of people.
 - A badge:
   - “within 09:00-17:00”
@@ -212,9 +217,8 @@ The rules, checksums, supported interval, generator, and size are documented in
 version on the page, and an unavailable or out-of-range rule source produces an
 error instead of falling back to unverified browser data.
 
-These outputs are informational. Ambiguous/nonexistent wall-clock handling and
-the reference-date semantics still need the fixes in
-[issue #14](https://github.com/mgifford/timezone-helper/issues/14).
+These outputs are informational. Invalid, nonexistent, and repeated local
+times are reported explicitly rather than silently shifted or guessed.
 
 ---
 
@@ -225,9 +229,11 @@ Click “Copy Markdown” and paste into a GitHub issue comment. You will get so
 ```markdown
 We are trying to schedule a call. Here are the proposed options:
 
+Meeting date: 2026-07-15 in America/Toronto. Time zone rules: IANA 2026f.
+
 1. **Option A**: 2026-07-15 14:00 UTC (60 minutes)
-   - Paris: 16:00-17:00 (4:00-5:00pm) - Clock changes: 2026-03-29 & 2026-10-25
-   - Ottawa: 10:00-11:00 (10:00-11:00am) - Clock changes: 2026-03-08 & 2026-11-01
+   - Paris: 2026-07-15 16:00-17:00 (4:00pm-5:00pm) (UTC+02:00) - Clock changes: 2026-03-29 & 2026-10-25
+   - Ottawa: 2026-07-15 10:00-11:00 (10:00am-11:00am) (UTC−04:00) - Clock changes: 2026-03-08 & 2026-11-01
 
 2. **Option B (organizer's chosen time)**: 2026-07-15 20:00 UTC (60 minutes)
    - ...
@@ -296,9 +302,11 @@ npm run test:accessibility
 The smoke suite covers initialization, explicit city entry, populated options,
 Markdown output, and local asset responses. The time-zone rule suite checks the
 independent 2026f fixture matrix, a simulated stale-`Intl` environment, an
-out-of-range date, and missing rule data. The accessibility suite records axe
-results and browser/dependency versions and scans initial, populated, light,
-dark, and mobile-viewport states. See
+out-of-range date, and missing rule data. The meeting-time suite covers
+clock-forward gaps, clock-back occurrence choices, reference-zone dates,
+rollover, and local dates/offsets in the UI and Markdown. The accessibility
+suite records axe results and browser/dependency versions and scans initial,
+populated, light, dark, and mobile-viewport states. See
 [.github/QUALITY_CHECKS.md](.github/QUALITY_CHECKS.md) and
 [docs/KNOWN_DEFECTS.md](docs/KNOWN_DEFECTS.md) for scope and current gaps;
 [docs/BASELINE.md](docs/BASELINE.md) records the Phase 0 environment,

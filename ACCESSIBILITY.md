@@ -48,8 +48,8 @@ Notable gaps include:
 - there is no main landmark; generated tables lack captions and row headers;
 - dark-mode native date/time icons and the light-mode input border do not meet
   non-text contrast; and
-- wall-clock conversion and date handling still have incorrect results around
-  several daylight-saving transitions, despite the pinned rule data.
+- some error messages and the reference-timezone selector still need review
+  in the broader error-association and form pass in issue #17.
 
 These are current limitations, not accepted exceptions. See
 [docs/KNOWN_DEFECTS.md](docs/KNOWN_DEFECTS.md) and the linked issues for
@@ -62,10 +62,10 @@ The committed checks are a regression baseline, not a compliance score:
 | Check | Command | Coverage and current limit |
 |---|---|---|
 | HTML validation | `npm run validate:html` | Static HTML syntax and configured WCAG-related HTML rules |
-| Unit tests | `npm run test:unit` | Selected legacy helper functions; not a complete scheduling test |
+| Unit tests | `npm run test:unit` | Helper functions, pinned-rule fixtures, and meeting wall-time/date edge cases; not a complete scheduling test |
 | Data tests | `npm run test:data` | Dataset metadata, fields, coordinates, aliases, labels/slugs, and defect inventory |
 | Browser smoke | `npm run test:e2e` | Initial state, explicit city entry, populated results, Markdown, and local assets at `/` and `/timezone-helper/` |
-| Time-zone rules | `npm run test:timezone` | Pinned 2026f fixture matrix, stale-`Intl` isolation, range errors, and missing rule data |
+| Time-zone rules and meeting dates | `npm run test:timezone` | Pinned 2026f fixtures, stale-`Intl` isolation, range errors, missing rules, gap/fold resolution, reference-zone dates, and local-date/offset output |
 | Accessibility scans | `npm run test:accessibility` | Axe with WCAG 2.0/2.1/2.2 A/AA tags on initial, populated, light, dark, and mobile states |
 | Documentation links | `npm run check:docs` | Local Markdown link targets |
 | Security checks | `npm run security:check` | Secret patterns, tracking domains, unsafe JavaScript warnings, external-resource warnings |

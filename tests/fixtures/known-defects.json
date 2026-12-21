@@ -4,17 +4,6 @@
   "note": "Known failures recorded by issue #12. These are reproductions for follow-up issues, not assertions that the defects are acceptable. Replace an inventory entry with an ordinary regression test when its issue is fixed.",
   "defects": [
     {
-      "id": "dst-valid-time-2026-03-08",
-      "issue": "https://github.com/mgifford/timezone-helper/issues/14",
-      "title": "A valid wall time after the spring transition is converted an hour late",
-      "steps": [
-        "Use timezone America/Toronto and date 2026-03-08.",
-        "Enter 03:30 as the proposed local time and enable the proposed option."
-      ],
-      "expected": "The proposed option resolves to 07:30 UTC and 03:30 local.",
-      "actual": "The proposed option resolves to 08:30 UTC and 04:30 local."
-    },
-    {
       "id": "narrow-viewport-overlap",
       "issue": "https://github.com/mgifford/timezone-helper/issues/17",
       "title": "At 320 CSS pixels the theme button overlaps the page heading and results widen the document",

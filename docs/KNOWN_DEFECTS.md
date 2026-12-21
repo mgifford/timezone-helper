@@ -11,9 +11,8 @@ regression test.
 
 | Area | Known behavior | Tracking |
 |---|---|---|
-| Wall-clock conversion | Valid, nonexistent, and repeated times can shift or lose their identity around transitions; date meaning and offsets can disagree | [#14](https://github.com/mgifford/timezone-helper/issues/14) |
 | State and links | Date, time, and length are not in shared links or restored with a city hash; zero participants is treated as one; malformed links are silently rewritten | [#15](https://github.com/mgifford/timezone-helper/issues/15) |
-| Scoring | Only the start and end hours are checked and the search is limited to 06:00–21:00 UTC | [#16](https://github.com/mgifford/timezone-helper/issues/16) |
+| Scoring | Only the start and end hours are checked and the search is limited to 06:00–21:00 local time in the reference zone | [#16](https://github.com/mgifford/timezone-helper/issues/16) |
 | City entry | Valid adds can show a false error; invalid input is cleared; ambiguous bare names silently pick one city | [#4](https://github.com/mgifford/timezone-helper/issues/4) |
 | Accessibility | Error association, focus retention, live-region scope, narrow reflow, table semantics, landmarks, and preference handling have known gaps | [#17](https://github.com/mgifford/timezone-helper/issues/17) |
 | Comparison | Current results are separate tables and Markdown loses city identity and participant counts | [#1](https://github.com/mgifford/timezone-helper/issues/1) |

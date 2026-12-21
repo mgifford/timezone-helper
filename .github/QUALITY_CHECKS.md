@@ -52,7 +52,7 @@ Individual commands:
 | `npm run test:unit` | Pure helper behavior via Node's test runner |
 | `npm run test:data` | Dataset counts, fields, coordinates, identifiers, stable labels/slugs, and known-defect inventory |
 | `npm run test:e2e` | Initial state, explicit city entry, populated suggestions and Markdown, and local assets |
-| `npm run test:timezone` | Pinned 2026f fixtures in each browser, stale-`Intl` isolation, range errors, and missing-rule errors |
+| `npm run test:timezone` | Pinned 2026f fixtures in each browser, stale-`Intl` isolation, range errors, gap/fold resolution, reference-zone dates, and local date/offset output |
 | `npm run test:accessibility` | Axe scans and semantic checks in initial, populated, light, dark, and mobile states |
 | `npm run tz:verify` | Rebuilds the 2026f rules with the pinned `zic` and fails if the committed generated file differs |
 | `npm run security:check` | Python tracking/resource checks plus the Node source security scan |
@@ -101,8 +101,8 @@ The suite is a starting baseline, not a finished audit:
 - The mobile baseline covers the initial page at 375×667; populated-result
   reflow is a known defect tracked in issue #17.
 - Axe checks a subset of WCAG and does not decide every requirement.
-- The unit suite exercises current legacy helpers; there is not yet a complete
-  deterministic timezone-conversion/scoring model.
+- Wall-time and date resolution are covered by the meeting-time tests; the
+  scoring model and full-day search still have the known scope limits in #16.
 - The time-zone rule fixtures cover the documented 1970–2100 interval; an
   out-of-range or missing rule source is an error until new data is generated.
 - The smoke test characterizes the current city-entry flow, including the

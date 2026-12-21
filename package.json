@@ -15,7 +15,7 @@
     "test:unit": "node --test \"tests/unit/*.test.mjs\"",
     "test:data": "node --test \"tests/data/*.test.mjs\"",
     "test:e2e": "playwright test tests/smoke.spec.js",
-    "test:timezone": "playwright test tests/timezone-rules.spec.js",
+    "test:timezone": "playwright test tests/timezone-rules.spec.js tests/meeting-time.spec.js",
     "test:accessibility": "playwright test tests/accessibility.spec.js",
     "validate:html": "html-validate \"*.html\"",
     "security:check": "python3 .github/scripts/security-check.py && node scripts/security-scan.mjs",

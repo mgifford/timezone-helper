@@ -128,3 +128,35 @@ than fall back to the browser. A new IANA release requires regeneration,
 independent fixture updates, a data review, and the checks in this repository.
 Automated release monitoring is a separate issue (#18), not part of this data
 rewrite.
+
+## Meeting date and wall-time resolution
+
+[src/meeting-time.js](../src/meeting-time.js) turns a local date/time in the
+visible reference IANA zone into UTC instants. It does not guess an offset from
+one approximate UTC timestamp. Instead it collects the possible offsets around
+that wall time from the dated transitions and accepts only instants whose
+local calendar fields round-trip exactly.
+
+The result is one of:
+
+- `valid` — one matching UTC instant and offset;
+- `ambiguous` — both repeated-clock occurrences, sorted earlier first;
+- `nonexistent` — a clock-forward gap (or a skipped local calendar date); or
+- `out-of-range` — outside the pinned rule range.
+
+The app retains a nonexistent input and explains the gap. For an ambiguous
+time it shows both UTC instants and offsets as radio choices and generates no
+proposed option until one is chosen. Automatic candidates still render in
+both cases. Invalid dates and times are reported rather than coerced.
+
+The meeting date is a local calendar date in the reference zone, defaulted to
+today there and always visible. The app does not auto-add an organizer city
+and does not enable or prefill a proposed time. The optional proposal is
+explicit opt-in. Local display details contain the full start/end date and
+time plus each offset; UI and Markdown consume the same normalized option
+model. Start/end dates cross midnight explicitly instead of using
+`(different day)`, and a meeting that crosses a transition shows both offsets.
+
+The candidate search still uses the existing 06:00–21:00 local band and
+start/end-hour scoring; expanding to the whole reference day and revising
+fairness/scoring belongs to issue #16.
