@@ -62,9 +62,11 @@ The committed checks are a regression baseline, not a compliance score:
 | Check | Command | Coverage and current limit |
 |---|---|---|
 | HTML validation | `npm run validate:html` | Static HTML syntax and configured WCAG-related HTML rules |
-| Unit tests | `npm run test:unit` | Helper functions, pinned-rule fixtures, and meeting wall-time/date edge cases; not a complete scheduling test |
+| Unit tests | `npm run test:unit` | Helper functions, pinned-rule fixtures, wall-time/date edge cases, and interval-scoring fixtures; not a complete scheduling test |
 | Data tests | `npm run test:data` | Dataset metadata, fields, coordinates, aliases, labels/slugs, and defect inventory |
 | Browser smoke | `npm run test:e2e` | Initial state, explicit city entry, populated results, Markdown, and local assets at `/` and `/timezone-helper/` |
+| Meeting state and links | `npm run test:state` | Link round-trips across browser timezones, legacy defaults, zero counts, storage precedence and errors, copy status, focus, and history |
+| Meeting scoring | `npm run test:scoring` | Full-day candidate coverage, DST slots, burden/affected-count explanations, disadvantaged-city text, and proposed-time deduplication |
 | Time-zone rules and meeting dates | `npm run test:timezone` | Pinned 2026f fixtures, stale-`Intl` isolation, range errors, missing rules, gap/fold resolution, reference-zone dates, and local-date/offset output |
 | Accessibility scans | `npm run test:accessibility` | Axe with WCAG 2.0/2.1/2.2 A/AA tags on initial, populated, light, dark, and mobile states |
 | Documentation links | `npm run check:docs` | Local Markdown link targets |

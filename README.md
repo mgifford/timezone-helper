@@ -58,7 +58,7 @@ The app normalises this to an internal structure:
 The source file's `observesDst` field is retained as metadata but is not used
 to decide runtime offsets or DST state.
 
-Cities with the same `tz` are effectively part of the same time-zone “bucket”. The UI still shows a city name, but the scoring is per time zone.
+Cities with the same `tz` show the same local clock but remain separate participant rows. Scoring uses each selected city's own participant count; it doesn't merge same-zone rows or claim they are one unique time zone.
 
 ### Data provenance and freshness
 
@@ -80,12 +80,13 @@ State is encoded in the URL hash so you can paste links into GitHub issues or ch
 Example:
 
 ```text
-#/v2/?zone=America%2FToronto&date=2026-07-15&minutes=90&time=19%3A00&cities=paris_fr%3A1%2Cottawa_ca%3A0&rules=2026f
+#/v2/?zone=America%2FToronto&date=2026-07-15&minutes=90&time=19%3A00&scoring=minute-burden-v1&cities=paris_fr%3A1%2Cottawa_ca%3A0&rules=2026f
 ```
 
 The `#/v2/?` link carries the reference IANA timezone, reference date, meeting
 length, optional proposed local time and fold occurrence, participant city
-identifiers with explicit counts (including zero), and the rules release.
+identifiers with explicit counts (including zero), the scoring policy version,
+and the rules release.
 Participant identifiers are public city slugs, never names or other personal
 data. A link from a different rules release loads with a visible warning and
 is recalculated with the bundled rules.
@@ -117,9 +118,11 @@ The current entry flow also auto-commits on blur and can lose an invalid value.
 That behavior is being replaced by an explicit add action in
 [issue #4](https://github.com/mgifford/timezone-helper/issues/4).
 
-### 2. Time zones & participants table
+### 2. Participant cities table
 
-Once at least one city is added, the **“Time zones and participants”** section appears.
+Once at least one city is added, the **“Participant cities”** section appears.
+Rows are selected cities, not unique time zones; cities that share a time zone
+remain separate rows with their own counts.
 
 For each row:
 
@@ -181,38 +184,46 @@ pure and deterministic in [src/meeting-time.js](src/meeting-time.js).
 
 When at least two time zones are added, the **“Suggested meeting times”** section appears.
 
-- The tool scans hourly candidate start times at 06:00–21:00 in the reference
-  timezone. Expanding to the full day remains tracked in
-  [issue #16](https://github.com/mgifford/timezone-helper/issues/16).
-- For each candidate, it:
-  - Converts to local time for each city.
-  - Evaluates each city as:
-    - **good** (09:00–17:00)
-    - **ok** (07:00–09:00 or 17:00–21:00)
-    - **poor** (05:00–07:00 or 21:00–23:00)
-    - **terrible** (everything else)
-  - Scores **per city** based on that classification and multiplies by the `people` count.
-  - Sums the score across cities.
+- The tool searches the **entire reference-zone calendar date** on a 15-minute
+  grid (00:00–23:45 local). A repeated local time contributes both UTC
+  instants; a nonexistent one is skipped. Candidates that would finish outside
+  the supported rule range are excluded.
+- Every minute of the elapsed meeting interval is classified in the
+  participant's local clock band:
+  - **good** — 09:00–17:00, 0 points per minute
+  - **ok** — 07:00–09:00 or 17:00–21:00, 1 point
+  - **poor** — 05:00–07:00 or 21:00–23:00, 3 points
+  - **terrible** — 23:00–05:00, 6 points
+- The exact minutes in each band are summed, including minutes split by
+  midnight, fractional offsets, or DST transitions. Each city's burden is
+  multiplied by its participant count. Zero counts contribute no score.
+- Automatic candidates are ranked by lowest total weighted burden, then lowest
+  worst individual burden, then earliest UTC start. Automatic candidates do
+  not depend on the proposed time's minute.
+
+The full policy, arithmetic, labels, limitations, and changed ranking
+examples are documented in [docs/SCORING_MODEL.md](docs/SCORING_MODEL.md).
 
 The UI then shows:
 
 - **Option A**, **Option B**: two best-scoring automatic slots.
 - **Option C (organizer's chosen time)**: if “Add a proposed time” is checked
   and the local time resolves to a valid instant (or a fold occurrence was
-  chosen).
+  chosen). If that UTC instant is already one of the two automatic options, it
+  is marked there instead of adding a duplicate.
 - Every option shows `Start: YYYY-MM-DD HH:MM UTC; length N minutes.` and the
-  reference zone for the meeting date.
+  reference zone for the meeting date, plus a summary of total weighted
+  burden, worst individual burden, participants affected, and the affected
+  cities.
 
 Per city, you see:
 
 - Local start/end dates and times with explicit UTC offsets. A date boundary
   shows both dates; a DST offset change shows both offsets.
 - Number of people.
-- A badge:
-  - “within 09:00-17:00”
-  - “early/late but reasonable”
-  - “quite painful”
-  - “night hours”
+- A text badge describing the complete interval, for example
+  “30 min outside 09:00–17:00” or “90 min overnight (23:00–05:00)”, plus the
+  minute breakdown and per-person weighted burden calculation.
 - DST warnings when appropriate (see below).
 
 ---
@@ -244,17 +255,13 @@ We are trying to schedule a call. Here are the proposed options:
 
 Meeting date: 2026-07-15 in America/Toronto. Time zone rules: IANA 2026f.
 
-1. **Option A**: 2026-07-15 14:00 UTC (60 minutes)
-   - Paris: 2026-07-15 16:00-17:00 (4:00pm-5:00pm) (UTC+02:00) - Clock changes: 2026-03-29 & 2026-10-25
-   - Ottawa: 2026-07-15 10:00-11:00 (10:00am-11:00am) (UTC−04:00) - Clock changes: 2026-03-08 & 2026-11-01
+Scoring: Burden points per minute of local time: 0 within 09:00–17:00, 1 for 07:00–09:00 or 17:00–21:00, 3 for 05:00–07:00 or 21:00–23:00, and 6 for 23:00–05:00. Each participant's burden is multiplied by their city count. Rank by total weighted burden, then worst individual burden, then earlier UTC start.
 
-2. **Option B (organizer's chosen time)**: 2026-07-15 20:00 UTC (60 minutes)
-   - ...
+1. **Option A**: 2026-07-15 13:00 UTC (90 minutes). Total weighted burden: 0 points across 2 participants. Worst individual burden: 0 points. 0 of 2 participants have some time outside 09:00–17:00. All participants are within 09:00–17:00.
+   - Paris: 2026-07-15 15:00-16:30 (3:00pm-4:30pm) (UTC+02:00) - Clock changes: 2026-03-29 & 2026-10-25 — all 90 min within 09:00–17:00; 0 burden points per person × 1 = 0 weighted.
+   - Ottawa: 2026-07-15 09:00-10:30 (9:00am-10:30am) (UTC−04:00) - Clock changes: 2026-03-08 & 2026-11-01 — all 90 min within 09:00–17:00; 0 burden points per person × 1 = 0 weighted.
 
-Please vote by reacting to this comment:
-- ❤️ for Option A
-- 🚀 for Option B
-- 👀 for Option C
+2. **Option B**: ...
 
 _Generated by a static GitHub Pages tool. Meeting details stay in this browser._
 ```
@@ -309,6 +316,7 @@ npm run test:unit
 npm run test:data
 npm run test:e2e
 npm run test:state
+npm run test:scoring
 npm run test:timezone
 npm run test:accessibility
 ```
@@ -321,7 +329,9 @@ clock-forward gaps, clock-back occurrence choices, reference-zone dates,
 rollover, and local dates/offsets in the UI and Markdown. The meeting-state
 suite covers versioned link round-trips across browser timezones, legacy links,
 zero counts, opt-in storage, corrupt/denied storage, copy status, focus, and
-back/forward navigation. The accessibility suite records axe results and
+back/forward navigation. The scoring suite covers full-day candidate coverage,
+DST slots, burden and affected-count explanations, and proposed-time
+deduplication. The accessibility suite records axe results and
 browser/dependency versions and scans initial, populated, light, dark, and
 mobile-viewport states. See
 [.github/QUALITY_CHECKS.md](.github/QUALITY_CHECKS.md) and

@@ -6,6 +6,7 @@ const THEME_STORAGE_KEY = "global-meeting-helper-theme";
 let timeZoneRules = null;
 let meetingTime = null;
 let meetingStateModule = null;
+let meetingScoring = null;
 let currentMeetingState = null;
 let activeFoldKey = "";
 let selectedFoldInstantMs = null;
@@ -102,6 +103,13 @@ function requireMeetingState() {
     throw new Error("Meeting state helpers are not loaded.");
   }
   return meetingStateModule;
+}
+
+function requireMeetingScoring() {
+  if (!meetingScoring) {
+    throw new Error("Meeting scoring helpers are not loaded.");
+  }
+  return meetingScoring;
 }
 
 function formatOffsetLabel(offsetSeconds) {
@@ -373,6 +381,7 @@ function captureMeetingState() {
     durationMinutes: settings.lengthMinutes,
     proposedTime,
     foldOccurrence: getSelectedFoldOccurrence(settings),
+    scoringPolicy: requireMeetingScoring().SCORING_POLICY_VERSION,
     cities: citiesInPoll.map(city => ({
       slug: city.slug,
       people: Number(city.people)
@@ -761,10 +770,6 @@ function isTimeEnabled() {
   return !!(cb && cb.checked);
 }
 
-function addMinutes(date, minutes) {
-  return new Date(date.getTime() + minutes * 60 * 1000);
-}
-
 function localTimeParts(dateUtc, timeZone) {
   const parts = requireTimeZoneRules().localPartsAt(
     dateUtc.getTime(),
@@ -784,41 +789,6 @@ function localTimeParts(dateUtc, timeZone) {
 function formatLocalDate(city, dateUtc) {
   const local = localTimeParts(dateUtc, city.tz);
   return `${local.year}-${pad2(local.month)}-${pad2(local.day)}`;
-}
-
-// 6. Scoring
-
-function classifyHour(hour) {
-  if (hour >= 9 && hour < 17) return "good";
-  if ((hour >= 7 && hour < 9) || (hour >= 17 && hour < 21)) return "ok";
-  if ((hour >= 5 && hour < 7) || (hour >= 21 && hour < 23)) return "poor";
-  return "terrible";
-}
-
-function costForSlot(city, startUtc, meetingMinutes) {
-  const startLocal = localTimeParts(startUtc, city.tz);
-  const endLocal = localTimeParts(addMinutes(startUtc, meetingMinutes), city.tz);
-  const hoursToCheck = [startLocal.hour, endLocal.hour];
-
-  let raw = 0;
-  for (const hour of hoursToCheck) {
-    const cat = classifyHour(hour);
-    if (cat === "good") raw += 0;
-    else if (cat === "ok") raw += 1;
-    else if (cat === "poor") raw += 3;
-    else raw += 6;
-  }
-  const people = Number(city.people) || 0;
-  if (people <= 0) return 0;
-  return raw * people;
-}
-
-function scoreSlot(cities, startUtc, meetingMinutes) {
-  let score = 0;
-  for (const city of cities) {
-    score += costForSlot(city, startUtc, meetingMinutes);
-  }
-  return score;
 }
 
 // 8. DST helpers – using the pinned local time-zone rules
@@ -882,42 +852,70 @@ function getDstStatus(city, referenceDateUtc) {
 // 8. Suggestions: normalized meeting model shared by UI and Markdown
 
 function getAutomaticCandidateInstants(settings) {
-  const baseMinute = settings.timeInfo ? settings.timeInfo.minute : 0;
   const candidates = new Set();
+  const supportedTo = requireTimeZoneRules().SUPPORTED_TO_MS;
+  const durationMs = (settings.lengthMinutes || 60) * 60 * 1000;
 
-  // Keep the existing 06:00–21:00 local band for #14. Expanding to the full
-  // reference-zone day and changing the scoring is issue #16.
-  for (let hour = 6; hour <= 21; hour++) {
-    const timeValue = `${pad2(hour)}:${pad2(baseMinute)}`;
+  // Search the whole reference-zone calendar date on a quarter-hour grid.
+  // Wall-time resolution supplies both instants for repeated slots and skips
+  // nonexistent slot starts. Candidates must also fit inside the rule range.
+  for (let position = 0; position < 96; position++) {
+    const totalMinutes = position * 15;
+    const hour = Math.floor(totalMinutes / 60);
+    const minute = totalMinutes % 60;
+    const timeValue = `${pad2(hour)}:${pad2(minute)}`;
     const resolution = requireMeetingTime().resolveWallTime(
       settings.dateValue,
       timeValue,
       settings.referenceZone
     );
 
-    if (resolution.status === "valid") {
-      candidates.add(resolution.instantMs);
-    } else if (resolution.status === "ambiguous") {
-      for (const choice of resolution.choices) candidates.add(choice.instantMs);
+    const instants =
+      resolution.status === "valid"
+        ? [resolution.instantMs]
+        : resolution.status === "ambiguous"
+          ? resolution.choices.map(choice => choice.instantMs)
+          : [];
+    for (const instantMs of instants) {
+      if (instantMs + durationMs < supportedTo) candidates.add(instantMs);
     }
   }
 
   return [...candidates].sort((a, b) => a - b);
 }
 
+function scoreCandidateForMeeting(cities, settings, startMs) {
+  const cityScores = cities.map(city => ({
+    city,
+    scoring: requireMeetingScoring().scoreMeetingInZone(
+      city.tz,
+      startMs,
+      settings.lengthMinutes
+    )
+  }));
+  const totals = requireMeetingScoring().summarizeMeetingScores(
+    cityScores.map(entry => ({
+      people: entry.city.people,
+      scoring: entry.scoring
+    }))
+  );
+
+  return {
+    startMs,
+    startUtc: new Date(startMs),
+    isUserProposed: false,
+    cityScores,
+    ...totals
+  };
+}
+
 function buildMeetingModel(cities, settings, proposedInstantMs) {
   const candidateInstants = getAutomaticCandidateInstants(settings);
-  const searchSlots = candidateInstants.map(instantMs => {
-    const startUtc = new Date(instantMs);
-    return {
-      startMs: instantMs,
-      startUtc,
-      score: scoreSlot(cities, startUtc, settings.lengthMinutes),
-      isUserProposed: false
-    };
-  });
+  const searchSlots = candidateInstants.map(instantMs =>
+    scoreCandidateForMeeting(cities, settings, instantMs)
+  );
 
-  searchSlots.sort((a, b) => a.score - b.score);
+  searchSlots.sort(requireMeetingScoring().compareMeetingChoices);
   const options = searchSlots.slice(0, 2).map(slot => ({ ...slot }));
 
   if (proposedInstantMs != null) {
@@ -925,13 +923,10 @@ function buildMeetingModel(cities, settings, proposedInstantMs) {
     if (existing) {
       existing.isUserProposed = true;
     } else {
-      const startUtc = new Date(proposedInstantMs);
-      options.push({
-        startMs: proposedInstantMs,
-        startUtc,
-        score: scoreSlot(cities, startUtc, settings.lengthMinutes),
-        isUserProposed: true
-      });
+      const scored =
+        searchSlots.find(slot => slot.startMs === proposedInstantMs) ||
+        scoreCandidateForMeeting(cities, settings, proposedInstantMs);
+      options.push({ ...scored, isUserProposed: true });
     }
   }
 
@@ -948,13 +943,8 @@ function buildMeetingModel(cities, settings, proposedInstantMs) {
     if (dst) dstMap[city.slug] = dst;
   });
 
-  const optionsModel = options.map((slot, index) => ({
-    letter: String.fromCharCode(65 + index),
-    startMs: slot.startMs,
-    endMs: slot.startMs + settings.lengthMinutes * 60 * 1000,
-    score: slot.score,
-    isUserProposed: slot.isUserProposed,
-    cities: cities.map(city => {
+  const optionsModel = options.map((slot, index) => {
+    const entries = slot.cityScores.map(({ city, scoring }) => {
       const timing = requireMeetingTime().describeMeetingInZone(
         slot.startMs,
         settings.lengthMinutes,
@@ -963,11 +953,33 @@ function buildMeetingModel(cities, settings, proposedInstantMs) {
       return {
         city,
         timing,
-        category: classifyHour(timing.start.hour),
+        scoring,
+        category: scoring.category,
         dst: dstMap[city.slug] || null
       };
-    })
-  }));
+    });
+
+    return {
+      letter: String.fromCharCode(65 + index),
+      startMs: slot.startMs,
+      endMs: slot.startMs + settings.lengthMinutes * 60 * 1000,
+      isUserProposed: slot.isUserProposed,
+      totalWeightedBurden: slot.totalWeightedBurden,
+      worstIndividualBurden: slot.worstIndividualBurden,
+      participantsAffected: slot.participantsAffected,
+      totalParticipants: slot.totalParticipants,
+      worstCityNames: slot.cityScores
+        .filter(
+          entry =>
+            slot.worstIndividualBurden > 0 &&
+            Math.abs(
+              entry.scoring.burdenPerPerson - slot.worstIndividualBurden
+            ) < 1e-9
+        )
+        .map(entry => entry.city.name),
+      cities: entries
+    };
+  });
 
   return {
     referenceZone: settings.referenceZone,
@@ -1132,6 +1144,44 @@ function formatUtcTimestamp(instantMs) {
   return `${date.getUTCFullYear()}-${pad2(date.getUTCMonth() + 1)}-${pad2(date.getUTCDate())} ${pad2(date.getUTCHours())}:${pad2(date.getUTCMinutes())} UTC`;
 }
 
+function getAffectedCityEntries(option) {
+  return option.cities
+    .filter(entry => entry.scoring.burdenPerPerson > 0)
+    .sort(
+      (a, b) =>
+        b.scoring.burdenPerPerson - a.scoring.burdenPerPerson ||
+        a.city.name.localeCompare(b.city.name)
+    );
+}
+
+function describeOptionTradeoffs(option) {
+  const formatPoints = requireMeetingScoring().formatBurdenPoints;
+  let text =
+    `Total weighted burden: ${formatPoints(option.totalWeightedBurden)} points across ${option.totalParticipants} participants. ` +
+    `Worst individual burden: ${formatPoints(option.worstIndividualBurden)} points`;
+  if (option.worstCityNames.length) {
+    text += ` (${option.worstCityNames.join(", ")})`;
+  }
+  const affectedVerb = option.participantsAffected === 1 ? "has" : "have";
+  text += `. ${option.participantsAffected} of ${option.totalParticipants} participants ${affectedVerb} some time outside 09:00–17:00.`;
+
+  const affected = getAffectedCityEntries(option);
+  if (affected.length) {
+    text += ` Cities affected: ${affected
+      .map(
+        entry =>
+          `${entry.city.name} (${formatPoints(
+            entry.scoring.burdenPerPerson
+          )} points per person)`
+      )
+      .join(", ")}.`;
+  } else {
+    text += " All participants are within 09:00–17:00.";
+  }
+
+  return text;
+}
+
 function renderMeetingFailure(message, settings, invalidFieldId = null) {
   const container = document.getElementById("suggestionsContainer");
   const markdownOutput = document.getElementById("markdownOutput");
@@ -1262,22 +1312,26 @@ function renderSuggestionsNow() {
 
 function renderSuggestionHtml(container, model) {
   let html = `<p class="small">Meeting date: ${model.dateValue} in ${model.referenceZone}. Time zone rules: IANA ${model.ruleVersion}.</p>`;
-
-  const badges = {
-    good: { className: "badge-good", text: "within 09:00-17:00" },
-    ok: { className: "badge-ok", text: "early/late but reasonable" },
-    poor: { className: "badge-bad", text: "quite painful" },
-    terrible: { className: "badge-bad", text: "night hours" }
-  };
+  html += `<p class="small">${requireMeetingScoring().SCORING_POLICY_SUMMARY}</p>`;
 
   for (const option of model.options) {
     const extra = option.isUserProposed ? " (organizer's chosen time)" : "";
-    html += `<h3>Option ${option.letter}${extra} (score ${option.score})</h3>`;
+    html += `<h3>Option ${option.letter}${extra} (total weighted burden ${requireMeetingScoring().formatBurdenPoints(option.totalWeightedBurden)} points)</h3>`;
     html += `<div class="small">Start: ${formatUtcTimestamp(option.startMs)}; length ${model.lengthMinutes} minutes.</div>`;
+    html += `<p class="small">${describeOptionTradeoffs(option)}</p>`;
     html += `<table><thead><tr><th>City</th><th>Local date and time (offset)</th><th>People</th><th>Comment</th></tr></thead><tbody>`;
 
     for (const entry of option.cities) {
-      const badge = badges[entry.category] || badges.terrible;
+      const badgeClass =
+        entry.category === "good"
+          ? "badge-good"
+          : entry.category === "ok"
+            ? "badge-ok"
+            : "badge-bad";
+      const breakdown =
+        entry.category === "good"
+          ? ""
+          : `<div class="small">${entry.scoring.breakdown}.</div>`;
       let extraNote = "";
       if (entry.dst && entry.dst.observes) {
         if (entry.dst.firstWeekAfter) {
@@ -1291,7 +1345,13 @@ function renderSuggestionHtml(container, model) {
         <td>${entry.city.name}</td>
         <td>${requireMeetingTime().formatLocalRange(entry.timing)}</td>
         <td>${entry.city.people}</td>
-        <td><span class="badge ${badge.className}">${badge.text}</span>${extraNote}</td>
+        <td><span class="badge ${badgeClass}">${entry.scoring.label}</span>
+          ${breakdown}
+          <div class="small">${requireMeetingScoring().formatBurdenPoints(
+            entry.scoring.burdenPerPerson
+          )} burden points per person × ${entry.city.people} = ${requireMeetingScoring().formatBurdenPoints(
+            entry.scoring.burdenPerPerson * entry.city.people
+          )} weighted.</div>${extraNote}</td>
       </tr>`;
     }
 
@@ -1307,10 +1367,11 @@ function generateMarkdown(model) {
 
   let md = "We are trying to schedule a call. Here are the proposed options:\n\n";
   md += `Meeting date: ${model.dateValue} in ${model.referenceZone}. Time zone rules: IANA ${model.ruleVersion}.\n\n`;
+  md += `Scoring: ${requireMeetingScoring().SCORING_POLICY_SUMMARY}\n\n`;
 
   model.options.forEach((option, idx) => {
     const extra = option.isUserProposed ? " (organizer's chosen time)" : "";
-    md += `${idx + 1}. **Option ${option.letter}${extra}**: ${formatUtcTimestamp(option.startMs)} (${model.lengthMinutes} minutes)\n`;
+    md += `${idx + 1}. **Option ${option.letter}${extra}**: ${formatUtcTimestamp(option.startMs)} (${model.lengthMinutes} minutes). ${describeOptionTradeoffs(option)}\n`;
 
     for (const entry of option.cities) {
       const city = entry.city;
@@ -1332,6 +1393,14 @@ function generateMarkdown(model) {
           line += " _(Upcoming daylight-saving change within about a month.)_";
         }
       }
+
+      const breakdown =
+        entry.category === "good" ? "" : `; ${entry.scoring.breakdown}`;
+      line += ` — ${entry.scoring.label}${breakdown}; ${requireMeetingScoring().formatBurdenPoints(
+        entry.scoring.burdenPerPerson
+      )} burden points per person × ${city.people} = ${requireMeetingScoring().formatBurdenPoints(
+        entry.scoring.burdenPerPerson * city.people
+      )} weighted.`;
 
       md += line + "\n";
     }
@@ -1423,6 +1492,7 @@ function comparableState(state) {
     durationMinutes: state.durationMinutes,
     proposedTime: state.proposedTime,
     foldOccurrence: state.foldOccurrence,
+    scoringPolicy: state.scoringPolicy,
     cities: [...state.cities].sort((a, b) => a.slug.localeCompare(b.slug)),
     ruleVersion: state.ruleVersion
   });
@@ -1444,6 +1514,7 @@ function initializeMeetingState() {
   const remember = document.getElementById("rememberState");
   const hash = window.location.hash;
   const currentRuleVersion = requireTimeZoneRules().getRuleMetadata().release;
+  const currentScoringPolicy = requireMeetingScoring().SCORING_POLICY_VERSION;
 
   setStateStatus("");
 
@@ -1488,10 +1559,23 @@ function initializeMeetingState() {
             validated.state.durationMinutes
           } minutes, and no proposed time.${skipped} Review the setup and copy a new meeting link.`
         );
-      } else if (validated.state.ruleVersion !== currentRuleVersion) {
-        setStateStatus(
-          `This link was created with IANA ${validated.state.ruleVersion} time-zone rules. Results were recalculated with the bundled IANA ${currentRuleVersion} rules; review any changed dates or offsets.`
-        );
+      } else {
+        const notices = [];
+        if (validated.state.ruleVersion !== currentRuleVersion) {
+          notices.push(
+            `This link was created with IANA ${validated.state.ruleVersion} time-zone rules. Results were recalculated with the bundled IANA ${currentRuleVersion} rules; review any changed dates or offsets.`
+          );
+        }
+        if (parsed.missing.includes("scoring policy")) {
+          notices.push(
+            `This link predates recorded scoring policy versions. Results use the current ${currentScoringPolicy} policy.`
+          );
+        } else if (validated.state.scoringPolicy !== currentScoringPolicy) {
+          notices.push(
+            `This link used scoring policy ${validated.state.scoringPolicy}. Results were recalculated with the current ${currentScoringPolicy} policy.`
+          );
+        }
+        if (notices.length) setStateStatus(notices.join(" "));
       }
       return;
     }
@@ -1500,11 +1584,20 @@ function initializeMeetingState() {
   if (stored.kind === "valid") {
     applyMeetingState(stored.state);
     if (remember) remember.checked = true;
+    const notices = [];
     if (stored.state.ruleVersion !== currentRuleVersion) {
-      setStateStatus(
+      notices.push(
         `This saved setup was created with IANA ${stored.state.ruleVersion} time-zone rules. Results were recalculated with the bundled IANA ${currentRuleVersion} rules; review any changed dates or offsets.`
       );
     }
+    if (stored.state.scoringPolicy !== currentScoringPolicy) {
+      notices.push(
+        stored.state.scoringPolicy === null
+          ? `This saved setup predates recorded scoring policy versions. Results use the current ${currentScoringPolicy} policy.`
+          : `This saved setup used scoring policy ${stored.state.scoringPolicy}. Results were recalculated with the current ${currentScoringPolicy} policy.`
+      );
+    }
+    if (notices.length) setStateStatus(notices.join(" "));
     return;
   }
 
@@ -1822,10 +1915,11 @@ async function init() {
     timeZoneRules = await import("./src/timezone-rules.js");
     meetingTime = await import("./src/meeting-time.js");
     meetingStateModule = await import("./src/meeting-state.js");
+    meetingScoring = await import("./src/meeting-scoring.js");
   } catch (error) {
     console.error("Could not load time-zone rules or meeting state:", error);
     showError(
-      "Time-zone rules could not be loaded. Check that this page is served over HTTP and the local rule, meeting-time, and meeting-state modules are available."
+      "Time-zone rules could not be loaded. Check that this page is served over HTTP and the local rule, meeting-time, meeting-state, and meeting-scoring modules are available."
     );
     return;
   }

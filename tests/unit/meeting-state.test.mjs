@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { SCORING_POLICY_VERSION } from "../../src/meeting-scoring.js";
 import {
   MAX_PARTICIPANTS,
   makeDefaultMeetingState,
@@ -17,6 +18,7 @@ const sampleState = {
   durationMinutes: 90,
   proposedTime: "19:00",
   foldOccurrence: null,
+  scoringPolicy: SCORING_POLICY_VERSION,
   cities: [
     { slug: "paris_fr", people: 1 },
     { slug: "ottawa_ca", people: 0 },
@@ -49,7 +51,7 @@ test("v2 serialization round-trips explicit zero and the reference settings", ()
 
   assert.equal(
     hash,
-    "#/v2/?zone=America%2FToronto&date=2026-07-15&minutes=90&time=19%3A00&cities=paris_fr%3A1%2Cottawa_ca%3A0&rules=2026f",
+    "#/v2/?zone=America%2FToronto&date=2026-07-15&minutes=90&time=19%3A00&scoring=minute-burden-v1&cities=paris_fr%3A1%2Cottawa_ca%3A0&rules=2026f",
   );
   assert.deepEqual(
     parseMeetingHash(hash, {
@@ -72,6 +74,18 @@ test("a fold occurrence survives serialization and parsing", () => {
   assert.equal(parsed.kind, "v2");
   assert.equal(parsed.state.foldOccurrence, "later");
   assert.equal(parsed.state.proposedTime, "01:30");
+});
+
+test("a v2 link without a scoring policy is readable and marks the missing policy", () => {
+  const hash = serializeMeetingState(sampleState).replace(
+    `&scoring=${SCORING_POLICY_VERSION}`,
+    "",
+  );
+  const parsed = parseMeetingHash(hash);
+
+  assert.equal(parsed.kind, "v2");
+  assert.equal(parsed.state.scoringPolicy, null);
+  assert.deepEqual(parsed.missing, ["scoring policy"]);
 });
 
 test("null proposed time omits time and fold parameters", () => {
@@ -115,6 +129,7 @@ test("legacy city-only links load with identified defaults", () => {
     "meeting length",
     "proposed time",
     "time-zone rules version",
+    "scoring policy",
   ]);
 });
 

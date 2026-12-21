@@ -22,6 +22,8 @@ regression coverage, not a promise of support for every browser.
 - [src/timezone-rules.js](src/timezone-rules.js) – pinned offset/DST-rule API.
 - [src/meeting-time.js](src/meeting-time.js) – wall-time resolution,
   reference-date sampling, and normalized meeting display details.
+- [src/meeting-scoring.js](src/meeting-scoring.js) – elapsed-interval burden
+  scoring, readable labels, aggregation, and ranking tie-breaks.
 - [src/meeting-state.js](src/meeting-state.js) – versioned link schema,
   validation, legacy decoding, and optional stored-state normalization.
 - [data/timezones-complete.json](data/timezones-complete.json) – city/time-zone
@@ -70,6 +72,7 @@ npm run test:unit
 npm run test:data
 npm run test:e2e
 npm run test:state
+npm run test:scoring
 npm run test:timezone
 npm run test:accessibility
 ```
@@ -79,9 +82,10 @@ not require a separate server process. The smoke suite checks the initial
 state, explicit city entry, populated suggestions and Markdown, and local
 assets under the subpath. The meeting-state suite checks versioned link
 round-trips, legacy defaults, zero counts, storage precedence, denied/corrupt
-storage, copy status, focus, and history navigation. The time-zone suite checks
-the pinned 2026f fixture matrix, stale-`Intl` isolation, range errors, and
-missing-rule data. The
+storage, copy status, focus, and history navigation. The scoring suite checks
+full-day candidate coverage, exact-interval labels, and proposed-time
+deduplication. The time-zone suite checks the pinned 2026f fixture matrix,
+stale-`Intl` isolation, range errors, and missing-rule data. The
 accessibility suite records axe results, browser/dependency versions, and
 screenshots/traces in `test-results.json` and `playwright-report/`; failures
 may add screenshots, videos, and traces under `test-results/`.

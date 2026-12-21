@@ -14,10 +14,10 @@ ordinary pull requests targeting `main`, and manual dispatch:
   build checked for drift, HTML validation, local Markdown link check, Node
   unit tests, and city-data checks.
 - **Browser and accessibility tests:** `npm ci`, Playwright browser
-  installation, smoke tests, meeting-state/link tests, pinned time-zone rule
-  tests, and axe scans. The job uploads the HTML report, JSON results, traces,
-  screenshots, videos, and attached axe artifacts for 14 days even when a test
-  fails.
+  installation, smoke tests, meeting-state/link tests, scoring tests, pinned
+  time-zone rule tests, and axe scans. The job uploads the HTML report, JSON
+  results, traces, screenshots, videos, and attached axe artifacts for 14 days
+  even when a test fails.
 - **Security checks:** tracked source checks for secret patterns, unsafe
   JavaScript warnings, tracking domains, external-link attributes, and
   mixed-content warnings.
@@ -54,6 +54,7 @@ Individual commands:
 | `npm run test:data` | Dataset counts, fields, coordinates, identifiers, stable labels/slugs, and known-defect inventory |
 | `npm run test:e2e` | Initial state, explicit city entry, populated suggestions and Markdown, and local assets |
 | `npm run test:state` | Versioned link round-trips across browser timezones, legacy defaults, zero counts, state precedence, optional/corrupt/denied storage, copy status, focus, and history navigation |
+| `npm run test:scoring` | Full-day quarter-hour candidate coverage, DST handling, burden explanations, disadvantaged-city text, and proposed-time deduplication |
 | `npm run test:timezone` | Pinned 2026f fixtures in each browser, stale-`Intl` isolation, range errors, gap/fold resolution, reference-zone dates, and local date/offset output |
 | `npm run test:accessibility` | Axe scans and semantic checks in initial, populated, light, dark, and mobile states |
 | `npm run tz:verify` | Rebuilds the 2026f rules with the pinned `zic` and fails if the committed generated file differs |
@@ -103,8 +104,9 @@ The suite is a starting baseline, not a finished audit:
 - The mobile baseline covers the initial page at 375×667; populated-result
   reflow is a known defect tracked in issue #17.
 - Axe checks a subset of WCAG and does not decide every requirement.
-- Wall-time and date resolution are covered by the meeting-time tests; the
-  scoring model and full-day search still have the known scope limits in #16.
+- Wall-time, date resolution, full-day search, and interval scoring are covered
+  by the meeting-time and scoring tests. Work-hour policy configuration and
+  recurring-call rotation remain future enhancements.
 - The time-zone rule fixtures cover the documented 1970–2100 interval; an
   out-of-range or missing rule source is an error until new data is generated.
 - The smoke test characterizes the current city-entry flow, including the

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
+import * as meetingScoring from "../../src/meeting-scoring.js";
 import * as meetingTime from "../../src/meeting-time.js";
 import * as meetingState from "../../src/meeting-state.js";
 import * as timeZoneRules from "../../src/timezone-rules.js";
@@ -37,6 +38,7 @@ export function loadApp(hash = "") {
     setTimeout,
     clearTimeout,
     rulesModule: timeZoneRules,
+    meetingScoringModule: meetingScoring,
     meetingTimeModule: meetingTime,
     meetingStateModule: meetingState,
     window: {
@@ -50,6 +52,7 @@ export function loadApp(hash = "") {
   vm.runInContext("timeZoneRules = rulesModule;", context);
   vm.runInContext("meetingTime = meetingTimeModule;", context);
   vm.runInContext("meetingStateModule = meetingStateModule;", context);
+  vm.runInContext("meetingScoring = meetingScoringModule;", context);
 
   return {
     context,

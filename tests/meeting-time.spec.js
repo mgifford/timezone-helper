@@ -276,25 +276,77 @@ test.describe("Meeting date and wall-time behavior", () => {
     );
   });
 
-  test("automatic candidates stay within the selected reference calendar day", async ({
+  test("automatic candidates cover the whole reference-zone day on a quarter-hour grid", async ({
     page,
   }) => {
     await page.locator("#referenceZoneInput").selectOption("Australia/Sydney");
     await setMeetingParameters(page, { date: "2026-07-15" });
 
     const candidates = await page.evaluate(() => {
-      const settings = getMeetingSettings();
+      const settings = getMeetingSettingsForState(captureMeetingState());
       return getAutomaticCandidateInstants(settings).map((instantMs) => {
         const local = requireTimeZoneRules().localPartsAt(
           instantMs,
           settings.referenceZone,
         );
-        return `${local.year}-${String(local.month).padStart(2, "0")}-${String(local.day).padStart(2, "0")}`;
+        return {
+          date: `${local.year}-${String(local.month).padStart(2, "0")}-${String(local.day).padStart(2, "0")}`,
+          time: `${String(local.hour).padStart(2, "0")}:${String(local.minute).padStart(2, "0")}`,
+        };
       });
     });
 
-    expect(candidates.length).toBeGreaterThan(0);
-    expect(new Set(candidates)).toEqual(new Set(["2026-07-15"]));
+    expect(candidates.length).toBe(96);
+    expect(new Set(candidates.map(candidate => candidate.date))).toEqual(
+      new Set(["2026-07-15"]),
+    );
+    expect(candidates[0].time).toBe("00:00");
+    expect(candidates.at(-1).time).toBe("23:45");
+  });
+
+  test("the candidate grid handles DST and is independent of a proposed minute", async ({
+    page,
+  }) => {
+    await setMeetingParameters(page, { date: "2026-03-08" });
+    const spring = await page.evaluate(() => {
+      const settings = getMeetingSettingsForState(captureMeetingState());
+      return getAutomaticCandidateInstants(settings).map((instantMs) => {
+        const local = requireTimeZoneRules().localPartsAt(
+          instantMs,
+          settings.referenceZone,
+        );
+        return `${String(local.hour).padStart(2, "0")}:${String(local.minute).padStart(2, "0")}`;
+      });
+    });
+    expect(spring).toHaveLength(92);
+    expect(spring.some(time => time.startsWith("02:"))).toBe(false);
+
+    await setMeetingParameters(page, { date: "2026-11-01" });
+    const fall = await page.evaluate(() => {
+      const settings = getMeetingSettingsForState(captureMeetingState());
+      return getAutomaticCandidateInstants(settings).map((instantMs) =>
+        requireTimeZoneRules().localPartsAt(
+          instantMs,
+          settings.referenceZone,
+        ),
+      );
+    });
+    expect(fall).toHaveLength(100);
+    expect(fall.filter(local => local.hour === 1)).toHaveLength(8);
+
+    await setMeetingParameters(page, { date: "2026-07-15" });
+    const withoutTime = await page.evaluate(() =>
+      getAutomaticCandidateInstants(
+        getMeetingSettingsForState(captureMeetingState()),
+      ).length,
+    );
+    await setMeetingParameters(page, { time: "19:07" });
+    const withTime = await page.evaluate(() =>
+      getAutomaticCandidateInstants(
+        getMeetingSettingsForState(captureMeetingState()),
+      ).length,
+    );
+    expect(withTime).toBe(withoutTime);
   });
 
   test("clearing the required date shows an error instead of guessing one", async ({
