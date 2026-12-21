@@ -92,7 +92,7 @@ header associations, Markdown agreement, and narrow/text reflow. The map
 suite covers the map projection, markers, optional load, and fallbacks. The
 scoring suite checks
 full-day candidate coverage, exact-interval labels, and proposed-time
-deduplication. The time-zone suite checks the pinned 2026f fixture matrix,
+deduplication. The time-zone suite checks the pinned fixture matrix,
 stale-`Intl` isolation, range errors, and missing-rule data. The
 accessibility suite records axe results, browser/dependency versions, and
 screenshots/traces in `test-results.json` and `playwright-report/`; failures

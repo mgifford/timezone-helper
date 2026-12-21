@@ -84,7 +84,7 @@ The committed checks are a regression baseline, not a compliance score:
 | Optional participant map | `npm run test:map` | Shared equirectangular projection, generated land outline, marker positions/counts, lazy disclosure loading, invalid coordinates, failure fallbacks, 320px/200% text, and text city list |
 | Meeting state and links | `npm run test:state` | Link round-trips across browser timezones, legacy defaults, zero counts, storage precedence and errors, copy status, focus, and history |
 | Meeting scoring | `npm run test:scoring` | Full-day candidate coverage, DST slots, burden/affected-count explanations, disadvantaged-city text, and proposed-time deduplication |
-| Time-zone rules and meeting dates | `npm run test:timezone` | Pinned 2026f fixtures, stale-`Intl` isolation, range errors, missing rules, gap/fold resolution, reference-zone dates, and local-date/offset output |
+| Time-zone rules and meeting dates | `npm run test:timezone` | Pinned current fixtures, stale-`Intl` isolation, range errors, missing rules, gap/fold resolution, reference-zone dates, and local-date/offset output |
 | Accessibility scans and preferences | `npm run test:accessibility` | Axe with WCAG 2.0/2.1/2.2 A/AA tags on initial, populated light/dark, mobile, ambiguous/invalid city, one-city, gap/fold, missing city data, clipboard failure, contrast-more, and forced-colors states; explicit theme selection/system changes, reduced-motion, contrast-token, and keyboard/tab-order checks |
 | Documentation links | `npm run check:docs` | Local Markdown link targets |
 | Security checks | `npm run security:check` | Secret patterns, tracking domains, unsafe JavaScript warnings, external-resource warnings |

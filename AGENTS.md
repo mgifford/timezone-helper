@@ -111,6 +111,8 @@ The project includes automated quality checks via GitHub Actions that run on all
 - Uses bundled transitions compiled from a pinned IANA release rather than browser offset data
 - Checks independent fixtures, aliases, no-rollback cases, range errors, stale-`Intl` isolation, and missing-rule errors
 - Source checksums, supported bounds, size, and regeneration steps are in `docs/TIMEZONE_RULES.md`
+- `npm run tz:check` checks the official IANA release sources against the pinned manifest without writing files
+- The weekly/manual signed-source update workflow and rollback process are documented in `docs/TZDB_RELEASE_AUTOMATION.md`
 
 **Accessibility Testing:**
 - Runs automated WCAG 2.2 A/AA-targeted checks using Playwright + axe-core
@@ -144,6 +146,7 @@ npm run map:build            # Rebuild the pinned Natural Earth land path
 npm run test:state           # Meeting-state links, storage, history, and zero counts
 npm run test:scoring         # Full-day search, interval scoring, and tradeoff labels
 npm run test:timezone        # Pinned rules, wall-time gaps/folds, and local meeting dates
+npm run tz:check            # Official IANA release check only; no writes
 npm run test:accessibility   # Accessibility and preference-state scans only
 npm run security:check       # Security only
 npm run check:docs           # Local Markdown link check

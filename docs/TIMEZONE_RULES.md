@@ -25,8 +25,11 @@ DST state. Its legacy `observesDst` field is not used at runtime.
 
 ## Provenance and checksums
 
-The generator downloads the official IANA files and verifies these SHA-512
-digests before use:
+The machine-readable pin is [data/tzdb-release.json](../data/tzdb-release.json).
+It records the release, date, source commit, archive URLs and checksums; the
+generator reads it instead of carrying release constants in code. The table
+above is the reviewed snapshot for that pin. The generator downloads the
+official IANA files and verifies these SHA-512 digests before use:
 
 - `tzdata2026f.tar.gz`: `26189803c8b3e903dcc467404e2feefb7d190cb1870249a23577ce31e9dcbf187e4704e0b45c8d1366d1c501bb5b53a2e80f8e2828b2163be15e532f6acab52d`
 - `tzcode2026f.tar.gz`: `eefcea60c37857214e1eba768d1bbd096de2a8f5afc9a776555552922cc174b32892d7442097b699b77efcba4d85649ed7d13e752ffdbcaad1050749c6c7b5aa`
@@ -48,7 +51,9 @@ the release, release date, source commit and checksums as exported
 
 ## Regenerate and validate
 
-Regeneration needs Node.js 22.22+, `tar`, `make`, and a C compiler:
+Regeneration needs Node.js 22.22+, `tar`, `make`, and a C compiler. The
+automated release update also needs `git`, `gpg`, and Python 3 for the
+independent fixture regeneration:
 
 ```sh
 npm run tz:build
@@ -59,16 +64,18 @@ npm run test:data
 
 `tz:build` fails on a download/checksum mismatch, a compiler-version mismatch,
 a malformed interval, or a transition outside the supported range. The output
-is deterministic for the pinned inputs and compiler release. When changing the
-release, update the constants and checksums in
-[scripts/build-timezone-rules.mjs](../scripts/build-timezone-rules.mjs), then
-update [data/metadata.json](../data/metadata.json) and the independent fixture
-file.
+is deterministic for the pinned inputs and compiler release. Do not edit
+generated rules, release constants, or fixture expectations by hand. The
+weekly/manual release workflow or `scripts/update-tzdb-release.mjs` updates the
+manifest, regenerates the rules and independent fixture, and updates
+[data/metadata.json](../data/metadata.json) together. See
+[TZDB_RELEASE_AUTOMATION.md](TZDB_RELEASE_AUTOMATION.md) for the schedule,
+verification, permissions, commands, and rollback.
 
 Expected values for the fixtures are not produced by the JavaScript engine
-under test. They are independently recorded from the pinned `zdump`/Python
-`zoneinfo` build in
-[tests/fixtures/timezone-rules-2026f.json](../tests/fixtures/timezone-rules-2026f.json).
+under test. They are independently recorded from the pinned build with Python
+`zoneinfo` in
+[tests/fixtures/timezone-rules.json](../tests/fixtures/timezone-rules.json).
 The unit tests cover all listed fixture instants and transitions, aliases,
 non-minute offsets, no-rollback checks, boundary errors and metadata counts.
 Playwright runs the fixture matrix in Chromium, Firefox, WebKit, and the two
@@ -126,8 +133,8 @@ The supported interval is deliberately bounded to a documented modern
 meeting-planning range. A future date outside it must prompt an update rather
 than fall back to the browser. A new IANA release requires regeneration,
 independent fixture updates, a data review, and the checks in this repository.
-Automated release monitoring is a separate issue (#18), not part of this data
-rewrite.
+The weekly and manual release check runs the reviewed update process and opens
+one PR per release for maintainer review; it does not auto-merge or deploy.
 
 ## Meeting date and wall-time resolution
 

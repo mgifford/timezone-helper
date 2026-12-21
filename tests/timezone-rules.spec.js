@@ -3,13 +3,15 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 import { APP_URL, openApp, setMeetingParameters } from "./helpers/app-fixtures.js";
+import { formatOffsetLabel } from "../src/meeting-time.js";
+import { RULE_METADATA } from "../src/timezone-rules-data.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixture = JSON.parse(
-  readFileSync(path.join(ROOT, "tests/fixtures/timezone-rules-2026f.json"), "utf8"),
+  readFileSync(path.join(ROOT, "tests/fixtures/timezone-rules.json"), "utf8"),
 );
 
-test("bundled browser rules match every independent 2026f fixture", async ({ page }) => {
+test("bundled browser rules match every independent fixture", async ({ page }) => {
   await openApp(page);
 
   const mismatches = await page.evaluate(async (fixtureCases) => {
@@ -76,6 +78,13 @@ test("bundled browser rules match every independent 2026f fixture", async ({ pag
 test("pinned rules, not stale Intl formatting, drive the displayed 2026 results", async ({
   page,
 }) => {
+  const instantCase = fixture.instantCases.find(
+    fixtureCase => fixtureCase.instant === "2026-12-01T18:00:00.000Z",
+  );
+  if (!instantCase) throw new Error("Missing 2026-12-01 independent fixture case.");
+  const expected = instantCase.zones;
+  const yesNo = value => (value ? "Yes" : "No");
+
   await page.addInitScript(() => {
     Intl.DateTimeFormat.prototype.formatToParts = function staleFormatToParts() {
       throw new Error("stale Intl formatting must not be consulted");
@@ -90,19 +99,19 @@ test("pinned rules, not stale Intl formatting, drive the displayed 2026 results"
   const rows = page.locator("#citiesTable tbody tr");
   await expect(rows).toHaveCount(3);
   await expect(rows.filter({ hasText: "Vancouver" }).locator("td").first())
-    .toContainText("UTC−07:00");
+    .toContainText(formatOffsetLabel(expected["America/Vancouver"].offsetSeconds));
   await expect(rows.filter({ hasText: "Vancouver" }).locator("td").nth(3))
-    .toHaveText("No");
+    .toHaveText(yesNo(expected["America/Vancouver"].isDst));
   await expect(rows.filter({ hasText: "Edmonton" }).locator("td").first())
-    .toContainText("UTC−06:00");
+    .toContainText(formatOffsetLabel(expected["America/Edmonton"].offsetSeconds));
   await expect(rows.filter({ hasText: "Edmonton" }).locator("td").nth(3))
-    .toHaveText("No");
+    .toHaveText(yesNo(expected["America/Edmonton"].isDst));
   await expect(rows.filter({ hasText: "Havana" }).locator("td").first())
-    .toContainText("UTC−04:00");
+    .toContainText(formatOffsetLabel(expected["America/Havana"].offsetSeconds));
   await expect(rows.filter({ hasText: "Havana" }).locator("td").nth(3))
-    .toHaveText("Yes");
+    .toHaveText(yesNo(expected["America/Havana"].isDst));
   await expect(page.locator("#timeZoneRulesInfo")).toHaveText(
-    "Time zone rules: IANA 2026f; supported 1970–2100 (UTC).",
+    `Time zone rules: IANA ${RULE_METADATA.release}; supported 1970–2100 (UTC).`,
   );
 
   await setMeetingParameters(page, {
@@ -135,7 +144,7 @@ test("an unknown detected user zone is not silently shown as UTC", async ({ page
   await openApp(page);
 
   await expect(page.locator("#loadError")).toContainText(
-    'timezone "Test/Not_A_Zone", which is not in the bundled IANA 2026f rules',
+    `timezone "Test/Not_A_Zone", which is not in the bundled IANA ${RULE_METADATA.release} rules`,
   );
   await expect(page.locator("#referenceZoneInput")).toHaveValue("UTC");
   await expect(page.locator("#loadError")).toContainText(

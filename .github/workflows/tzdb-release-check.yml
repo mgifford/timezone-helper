@@ -1,0 +1,186 @@
+name: Check IANA time-zone releases
+
+# Every Monday at 06:17 UTC. Manual runs are available from the Actions tab.
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tzdb-release-check
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Detect and validate IANA release
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      status: ${{ steps.check.outputs.status }}
+      release: ${{ steps.check.outputs.release }}
+      branch: ${{ steps.check.outputs.branch }}
+    steps:
+      - name: Check out the default branch
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Set up Python for independent zoneinfo fixtures
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.x"
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Compare official IANA sources with the pinned manifest
+        id: check
+        run: node scripts/check-tzdb-release.mjs --github-output "$GITHUB_OUTPUT"
+
+      - name: Build and validate the candidate release
+        if: steps.check.outputs.status == 'available'
+        env:
+          TZDB_RELEASE: ${{ steps.check.outputs.release }}
+          TZDB_RELEASE_DATE: ${{ steps.check.outputs.releaseDate }}
+          TZDB_REPORT_DIR: ${{ runner.temp }}/tzdb-release-artifacts
+        run: |
+          set -euo pipefail
+          mkdir -p "$TZDB_REPORT_DIR"
+          node scripts/update-tzdb-release.mjs \
+            --release "$TZDB_RELEASE" \
+            --release-date "$TZDB_RELEASE_DATE" \
+            --report-dir "$TZDB_REPORT_DIR"
+          npm run test:unit
+          npm run test:data
+          npm run tz:verify
+          printf "\n## Candidate validation (workflow)\n\n- \`npm run test:unit\` — passed\n- \`npm run test:data\` — passed\n- \`npm run tz:verify\` — passed\n- Full browser suites run in the normal PR quality workflow.\n" >> "$TZDB_REPORT_DIR/tzdb-release-pr.md"
+          git diff --binary > "$TZDB_REPORT_DIR/tzdb-release.patch"
+
+      - name: Ensure the update touches only expected files
+        if: steps.check.outputs.status == 'available'
+        run: |
+          set -euo pipefail
+          unexpected="$(git diff --name-only | grep -Ev '^(data/tzdb-release\.json|data/metadata\.json|src/timezone-rules-data\.js|tests/fixtures/timezone-rules\.json)$' || true)"
+          if [ -n "$unexpected" ]; then
+            echo "Unexpected files changed by the release update:"
+            echo "$unexpected"
+            exit 1
+          fi
+
+      - name: Upload verified candidate artifacts
+        if: steps.check.outputs.status == 'available'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: tzdb-release-candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/tzdb-release-artifacts
+          retention-days: 7
+          if-no-files-found: error
+
+  publish:
+    name: Open or update the release PR
+    needs: prepare
+    if: needs.prepare.outputs.status == 'available'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Check out the default branch with publication credentials
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Download the verified candidate
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: tzdb-release-candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/tzdb-release-artifacts
+
+      - name: Check for an existing PR or branch for this release
+        id: existing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ needs.prepare.outputs.branch }}
+        run: |
+          set -euo pipefail
+          existing="$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --state open --json number,url --jq '.[0].number // ""')"
+          if [ -n "$existing" ]; then
+            echo "publishing=false" >> "$GITHUB_OUTPUT"
+            echo "An open PR already exists for $BRANCH (#$existing); nothing was changed."
+            printf "\n## Publication\n\nAn open PR already exists for \`%s\`; it was left unchanged.\n" "$BRANCH" >> "$GITHUB_STEP_SUMMARY"
+          elif [ -n "$(git ls-remote --heads origin "$BRANCH")" ]; then
+            echo "publishing=false" >> "$GITHUB_OUTPUT"
+            echo "A branch exists for $BRANCH but no open PR; refusing to create a duplicate."
+            printf "\n## Publication\n\nA branch exists for \`%s\` but no open PR exists. Delete or reconcile that branch before rerunning this workflow.\n" "$BRANCH" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "publishing=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Apply verified files to a release branch
+        if: steps.existing.outputs.publishing == 'true'
+        run: git apply --index "${{ runner.temp }}/tzdb-release-artifacts/tzdb-release.patch"
+
+      - name: Commit, push, and open one PR
+        if: steps.existing.outputs.publishing == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ needs.prepare.outputs.release }}
+          BRANCH: ${{ needs.prepare.outputs.branch }}
+          REPORT_DIR: ${{ runner.temp }}/tzdb-release-artifacts
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          git commit -m "Update IANA time zone rules to $RELEASE"
+          git push origin "$BRANCH"
+          gh pr create \
+            --repo "$GITHUB_REPOSITORY" \
+            --base main \
+            --head "$BRANCH" \
+            --title "Update IANA time zone rules to $RELEASE" \
+            --body-file "$REPORT_DIR/tzdb-release-pr.md"
+
+  report:
+    name: Record release-check outcome
+    needs: [prepare, publish]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Write actionable workflow summary
+        run: |
+          {
+            echo "## IANA tzdb release check"
+            echo ""
+            echo "| Job | Result |"
+            echo "|---|---|"
+            echo "| Detect and validate | ${{ needs.prepare.result }} |"
+            echo "| Open or update the release PR | ${{ needs.publish.result }} |"
+            echo ""
+            echo "- Pinned status: \`${{ needs.prepare.outputs.status }}\`"
+            echo "- Prepared release: \`${{ needs.prepare.outputs.release }}\`"
+            echo "- Branch: \`${{ needs.prepare.outputs.branch }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "${{ needs.prepare.outputs.status }}" = "current" ]; then
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+            echo "No newer IANA release is available. No branch, commit, PR, or issue was created." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ "${{ needs.prepare.result }}" != "success" ] || [ "${{ needs.publish.result }}" = "failure" ]; then
+            {
+              echo ""
+              echo "**No PR was opened or updated.**"
+              echo ""
+              echo "Review the failed step above. Re-run this workflow with **workflow_dispatch**. If publication failed because the GitHub token cannot create pull requests, confirm the repository setting **Settings → Actions → General → Workflow permissions → Allow GitHub Actions to create and approve pull requests**; no personal token is required. Release and source data are never deployed from this workflow."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
