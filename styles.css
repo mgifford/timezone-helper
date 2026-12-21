@@ -56,6 +56,11 @@ body {
   margin-bottom: 0.3rem;
 }
 
+.header-container h1 {
+  flex: 1;
+  min-width: 0;
+}
+
 .logo {
   width: 48px;
   height: 48px;
@@ -247,7 +252,8 @@ button:hover {
 button:focus-visible,
 input:focus-visible,
 select:focus-visible,
-textarea:focus-visible {
+textarea:focus-visible,
+.table-scroll:focus-visible {
   outline: 2px solid var(--focus-color);
   outline-offset: 2px;
 }
@@ -331,9 +337,7 @@ a:focus-visible {
 
 /* Theme toggle button */
 #themeToggle {
-  position: fixed;
-  top: 1rem;
-  right: 1rem;
+  flex-shrink: 0;
   padding: 0.5rem;
   border-radius: 50%;
   width: 2.5rem;
@@ -342,7 +346,6 @@ a:focus-visible {
   align-items: center;
   justify-content: center;
   font-size: 1.2rem;
-  z-index: 100;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
 }
 
@@ -503,10 +506,8 @@ a:focus-visible {
     padding: 0;
   }
 
-  /* Theme-toggle: keep it from overlapping the header title */
+  /* Theme-toggle remains in normal flow with a larger mobile target. */
   #themeToggle {
-    top: 0.5rem;
-    right: 0.5rem;
     width: 2.75rem;
     height: 2.75rem;
   }

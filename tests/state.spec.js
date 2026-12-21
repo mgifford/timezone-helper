@@ -198,7 +198,7 @@ test("zero participant counts survive reload and are excluded from results and m
     "cities=paris_fr%3A0%2Cottawa_ca%3A1",
   );
   await expect(page.locator("#suggestionsContainer")).toContainText(
-    "Add at least two cities with at least one participant",
+    "Add at least two cities with a participant count above zero",
   );
   await expect(page.locator("#markdownOutput")).toHaveValue("");
   await expect(page.locator("#cardMap")).toBeHidden();
@@ -277,7 +277,10 @@ test("remembering is opt-in, restores on a hashless reload, and can be cleared",
   await waitForCityData(page);
   await expect(page.locator("#rememberState")).not.toBeChecked();
   await expect(page.locator("#dateInput")).toHaveValue("2026-07-15");
-  await expect(page.locator("#cardTimezones")).toBeHidden();
+  await expect(page.locator("#cardParticipants")).toBeVisible();
+  await expect(page.locator("#citiesTable tbody tr")).toContainText(
+    "No time zones added yet.",
+  );
 });
 
 test("a shared link takes precedence over saved data and invalid links do not fall back", async ({
@@ -322,7 +325,10 @@ test("a shared link takes precedence over saved data and invalid links do not fa
     "This meeting link could not be loaded:",
   );
   await expect(page.locator("#dateInput")).toHaveValue("2026-07-15");
-  await expect(page.locator("#cardTimezones")).toBeHidden();
+  await expect(page.locator("#cardParticipants")).toBeVisible();
+  await expect(page.locator("#citiesTable tbody tr")).toContainText(
+    "No time zones added yet.",
+  );
   await expect(page.locator("#rememberState")).not.toBeChecked();
 });
 
@@ -377,7 +383,10 @@ test("corrupt saved settings are ignored without breaking the page", async ({
   await expect(page.locator("#referenceZoneInput")).toHaveValue(
     "America/Toronto",
   );
-  await expect(page.locator("#cardTimezones")).toBeHidden();
+  await expect(page.locator("#cardParticipants")).toBeVisible();
+  await expect(page.locator("#citiesTable tbody tr")).toContainText(
+    "No time zones added yet.",
+  );
 });
 
 test("settings auto-saved by the earlier version are not restored without opt-in", async ({
@@ -405,7 +414,10 @@ test("settings auto-saved by the earlier version are not restored without opt-in
   );
   await expect(page.locator("#rememberState")).not.toBeChecked();
   await expect(page.locator("#dateInput")).toHaveValue("2026-07-15");
-  await expect(page.locator("#cardTimezones")).toBeHidden();
+  await expect(page.locator("#cardParticipants")).toBeVisible();
+  await expect(page.locator("#citiesTable tbody tr")).toContainText(
+    "No time zones added yet.",
+  );
 });
 
 test("denied localStorage still allows the default flow and reports save failure", async ({

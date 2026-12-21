@@ -105,39 +105,10 @@ does not require a clipboard API.
 
 ## UI and behaviour
 
-### 1. Add cities
+The four main sections follow the meeting workflow in DOM order: meeting
+details, participants, suggested times, and share options.
 
-- Start typing in the **city input**.
-- The autocomplete datalist is populated from `timezones-complete.json`.
-- When you select an exact city name, it is **auto-added**; you do not need to click “Add city”.
-- On a fresh visit the app does **not** add a participant. It detects the
-  browser’s IANA timezone for the visible, editable reference-timezone field;
-  it never infers a city.
-
-The current entry flow also auto-commits on blur and can lose an invalid value.
-That behavior is being replaced by an explicit add action in
-[issue #4](https://github.com/mgifford/timezone-helper/issues/4).
-
-### 2. Participant cities table
-
-Once at least one city is added, the **“Participant cities”** section appears.
-Rows are selected cities, not unique time zones; cities that share a time zone
-remain separate rows with their own counts.
-
-For each row:
-
-- **Timezone** (e.g. `America/Toronto`)
-- **Example city** (e.g. `Ottawa`)
-- **Country**
-- **DST at reference time**: “Yes” or “No”, derived from the bundled rules
-- **People**:
-  - `−` / `+` buttons to decrease/increase.
-- The weight is reflected in the v2 link (`cities=slug:7` for a city with 7 people).
-- **Remove** button
-
-If all participants share the same timezone, the suggestion logic still runs, but you will generally see perfectly “good” hours for that zone and clearly “bad” hours when you push it into the night.
-
-### 3. Meeting parameters
+### 1. Meeting details
 
 - **Reference timezone**
   - A visible IANA timezone selector, defaulting to the detected browser zone
@@ -165,24 +136,37 @@ If all participants share the same timezone, the suggestion logic still runs, bu
   - Simple select or number input.
   - Used to compute end times and scoring.
 
-- **Share or save this setup**
-  - **Copy meeting link** writes the complete current state into the URL and
-    reports success or failure.
-  - **Remember this setup in this browser** is opt-in. When on, the same state
-    is stored in `localStorage` on this device. It is never sent anywhere.
-    Checking it off or choosing **Clear saved settings** removes that saved
-    state.
-  - A shared link is authoritative. Local storage is used only when the page
-    has no shared link; a corrupt or denied storage area does not block the
-    meeting tools.
-
 The app uses locally bundled IANA 2026f transitions for offsets and DST state;
 it does not trust the browser's time-zone offset data. Date/time resolution is
 pure and deterministic in [src/meeting-time.js](src/meeting-time.js).
 
-### 4. Suggested meeting times
+### 2. Participants
 
-When at least two time zones are added, the **“Suggested meeting times”** section appears.
+- Search the datalist and choose **Add city** or press Enter to add an exact
+  city. Typing, leaving the field, or selecting a suggestion does not add it.
+- A unique bare city name such as `Paris` works; an ambiguous name such as
+  `Barcelona` stays in the field and lists the matches with their country code
+  and IANA zone. Use a specific value such as `Barcelona, ES` or
+  `Hamilton, New Zealand`. Unknown and duplicate entries stay editable with a
+  visible explanation.
+- On a fresh visit the app does **not** add a participant. It uses the browser
+  timezone only as the visible reference-zone default and never infers a city.
+- Rows are selected cities, not unique time zones; cities that share a time
+  zone remain separate rows with their own counts.
+- Each row shows the IANA timezone and date-specific offset, city, country,
+  DST at the reference time, and participant count. Zero counts remain in the
+  link and table but are excluded from scoring and the map.
+- Count buttons keep focus on the active button. Removing a row moves focus to
+  the next/previous Remove button, or to the city field when the list becomes
+  empty.
+- The participant table has a keyboard-focusable scroll region. Its empty
+  state is the “No time zones added yet” row.
+
+### 3. Suggested meeting times
+
+When at least two participant cities have a positive count, the suggested
+options appear in this section. Empty, all-zero, invalid-date, and error states
+remain visible in place.
 
 - The tool searches the **entire reference-zone calendar date** on a 15-minute
   grid (00:00–23:45 local). A repeated local time contributes both UTC
@@ -225,6 +209,27 @@ Per city, you see:
   “30 min outside 09:00–17:00” or “90 min overnight (23:00–05:00)”, plus the
   minute breakdown and per-person weighted burden calculation.
 - DST warnings when appropriate (see below).
+
+### 4. Share options
+
+- **Copy meeting link** writes the complete current state into the URL and
+  reports success or failure.
+- **Copy Markdown** copies the vote-ready issue comment and reports its own
+  status. Pasted options include the scoring explanation and per-city burden.
+- **Remember this setup in this browser** is opt-in. When on, the same state
+  is stored in `localStorage` on this device. It is never sent anywhere.
+  Checking it off or choosing **Clear saved settings** removes that saved
+  state.
+- A shared link is authoritative. Local storage is used only when the page has
+  no shared link; a corrupt or denied storage area does not block the meeting
+  tools.
+- The optional participant map and the Markdown output appear here when the
+  setup has enough active participants.
+
+The page wraps its main content in a `main` landmark, uses a normal-flow theme
+toggle in the header, and gives wide result tables and the participant table
+locally keyboard-focusable scroll regions at narrow viewports. Broader
+accessibility work remains tracked in issue #17.
 
 ---
 
@@ -315,6 +320,7 @@ npm run check:docs
 npm run test:unit
 npm run test:data
 npm run test:e2e
+npm run test:participants
 npm run test:state
 npm run test:scoring
 npm run test:timezone
@@ -331,7 +337,9 @@ suite covers versioned link round-trips across browser timezones, legacy links,
 zero counts, opt-in storage, corrupt/denied storage, copy status, focus, and
 back/forward navigation. The scoring suite covers full-day candidate coverage,
 DST slots, burden and affected-count explanations, and proposed-time
-deduplication. The accessibility suite records axe results and
+deduplication. The participant suite covers the meeting-first DOM order,
+explicit add and keyboard flow, ambiguous/invalid names, narrow reflow, and
+removal focus. The accessibility suite records axe results and
 browser/dependency versions and scans initial, populated, light, dark, and
 mobile-viewport states. See
 [.github/QUALITY_CHECKS.md](.github/QUALITY_CHECKS.md) and

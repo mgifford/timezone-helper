@@ -4,39 +4,6 @@
   "note": "Known failures recorded by issue #12. These are reproductions for follow-up issues, not assertions that the defects are acceptable. Replace an inventory entry with an ordinary regression test when its issue is fixed.",
   "defects": [
     {
-      "id": "narrow-viewport-overlap",
-      "issue": "https://github.com/mgifford/timezone-helper/issues/17",
-      "title": "At 320 CSS pixels the theme button overlaps the page heading and results widen the document",
-      "steps": [
-        "Set the viewport to 320 CSS pixels.",
-        "Load a shared fragment with Paris and Ottawa."
-      ],
-      "expected": "The heading is not obscured, and populated results fit or scroll within a local table region.",
-      "actual": "The fixed theme button covers part of the heading; the document is wider than the viewport."
-    },
-    {
-      "id": "city-add-reports-false-error",
-      "issue": "https://github.com/mgifford/timezone-helper/issues/4",
-      "title": "Adding a valid city can also display a validation error",
-      "steps": [
-        "Enter Paris, FR in the city field.",
-        "Activate Add city or press Enter."
-      ],
-      "expected": "Paris is added without an error, and invalid text remains available for correction.",
-      "actual": "Paris is added, the field is cleared, and the page says Please type a city name."
-    },
-    {
-      "id": "ambiguous-bare-city-name",
-      "issue": "https://github.com/mgifford/timezone-helper/issues/4",
-      "title": "An ambiguous bare city name silently selects the last matching record",
-      "steps": [
-        "Enter Barcelona without a country code.",
-        "Choose the matching datalist suggestion or submit it."
-      ],
-      "expected": "The interface asks the user to choose between the matching city and country options.",
-      "actual": "Barcelona, Venezuela is added without a disambiguation prompt."
-    },
-    {
       "id": "map-projection-mismatch",
       "issue": "https://github.com/mgifford/timezone-helper/issues/5",
       "title": "The participant overlay and base map use incompatible geometry",

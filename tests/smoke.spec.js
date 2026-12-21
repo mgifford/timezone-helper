@@ -19,7 +19,14 @@ test("loads city data and a deterministic initial state under the Pages subpath"
   await expect(page.locator("#timeEnabled")).not.toBeChecked();
   await expect(page.locator("#timeInput")).toHaveValue("");
   await expect(page.locator("#timeInputRow")).toBeHidden();
-  await expect(page.locator("#cardTimezones")).toBeHidden();
+  await expect(page.locator("#cardParticipants")).toBeVisible();
+  await expect(page.locator("#citiesTable tbody tr")).toContainText(
+    "No time zones added yet.",
+  );
+  await expect(page.locator("#cardSuggestions")).toBeVisible();
+  await expect(page.locator("#suggestionsContainer")).toContainText(
+    "Add at least two cities with a participant count above zero to see suggested times.",
+  );
   await expect(page.locator("#cityInput")).toHaveValue("");
   expect(await page.evaluate(() => window.location.hash)).toBe("");
   await expect(page.locator("#timeZoneRulesInfo")).toContainText("IANA 2026f");
@@ -44,17 +51,17 @@ test("adds an exact city, produces populated options, and exports Markdown", asy
   await openApp(page);
 
   await page.locator("#cityInput").fill("Paris, FR");
-  // Baseline characterization: current main commits an exact match on blur.
-  // Issues #4 and #17 will replace this with an explicit Add action and update
-  // this smoke path.
-  await page.locator("#cityInput").press("Tab");
+  await page.locator("#addCityForm button[type='submit']").click();
 
   const parisRow = page.locator("#citiesTable tbody tr").filter({ hasText: "Paris" });
   await expect(parisRow).toHaveCount(1);
-  await expect(page.locator("#cardSuggestions")).toBeHidden();
+  await expect(page.locator("#cityInput")).toHaveValue("");
+  await expect(page.locator("#suggestionsContainer")).toContainText(
+    "Add at least two cities with a participant count above zero",
+  );
 
   await page.locator("#cityInput").fill("Ottawa, CA");
-  await page.locator("#cityInput").press("Tab");
+  await page.locator("#addCityForm button[type='submit']").click();
   await expect(page.locator("#citiesTable tbody tr")).toHaveCount(2);
 
   await expect(page.locator("#cardSuggestions")).toBeVisible();
