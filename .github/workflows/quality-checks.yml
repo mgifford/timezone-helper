@@ -2,179 +2,128 @@ name: Quality Checks
 
 on:
   push:
-    branches: [ main ]
+    branches: [main]
   pull_request:
-    branches: [ main ]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  html-validation:
-    name: HTML Validation
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-      
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-      
-      - name: Install html-validate
-        run: npm install --save-dev html-validate
-      
-      - name: Validate HTML files
-        run: npx html-validate "*.html"
-        continue-on-error: false
-
-  accessibility-testing:
-    name: Accessibility Testing (WCAG 2.2 AA)
+  static-tests:
+    name: Static, unit and data checks
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    
+
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-      
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          node-version: '20'
-      
-      - name: Install dependencies
-        run: |
-          npm install --save-dev @playwright/test @axe-core/playwright axe-core
-          npx playwright install --with-deps chromium webkit
-      
-      - name: Start local server
-        run: |
-          python3 -m http.server 8080 &
-          echo "SERVER_PID=$!" >> $GITHUB_ENV
-          sleep 3
-      
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Validate HTML
+        run: npm run validate:html
+
+      - name: Check local documentation links
+        run: npm run check:docs
+
+      - name: Run unit tests
+        run: npm run test:unit
+
+      - name: Validate city data and known-defect inventory
+        run: npm run test:data
+
+  browser-tests:
+    name: Browser and accessibility tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium firefox webkit
+
+      - name: Run smoke tests
+        run: npm run test:e2e
+
       - name: Run accessibility tests
-        run: npx playwright test
-        env:
-          BASE_URL: http://localhost:8080
-      
-      - name: Upload accessibility report
+        run: npm run test:accessibility
+
+      - name: Upload browser and accessibility evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: accessibility-report
-          path: playwright-report/
-          retention-days: 30
-      
-      - name: Stop local server
-        if: always()
-        run: kill $SERVER_PID || true
+          name: browser-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            playwright-report/
+            test-results/
+            test-results.json
+          retention-days: 14
 
   security-checks:
-    name: Security Checks
+    name: Security checks
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    
+
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-      
-      - name: Setup Python
-        uses: actions/setup-python@v5
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          python-version: '3.x'
-      
-      - name: Check for hardcoded secrets
-        run: |
-          echo "Scanning for hardcoded secrets and credentials..."
-          
-          # Check for common secret patterns
-          SECRETS_FOUND=0
-          
-          # API keys, tokens, passwords
-          if grep -rE "(api[_-]?key|apikey|api[_-]?secret|password|passwd|pwd|token|secret[_-]?key|private[_-]?key|auth[_-]?token|access[_-]?token)\s*[:=]\s*['\"][^'\"]{8,}" --include="*.html" --include="*.js" .; then
-            echo "❌ Found potential hardcoded secrets"
-            SECRETS_FOUND=1
-          fi
-          
-          # AWS keys
-          if grep -rE "AKIA[0-9A-Z]{16}" --include="*.html" --include="*.js" .; then
-            echo "❌ Found potential AWS access key"
-            SECRETS_FOUND=1
-          fi
-          
-          # Generic tokens (base64-ish strings)
-          if grep -rE "(Bearer|token|key)\s*[:=]\s*['\"][A-Za-z0-9+/]{40,}[=]{0,2}['\"]" --include="*.html" --include="*.js" .; then
-            echo "❌ Found potential hardcoded token"
-            SECRETS_FOUND=1
-          fi
-          
-          if [ $SECRETS_FOUND -eq 0 ]; then
-            echo "✅ No hardcoded secrets found"
-          else
-            exit 1
-          fi
-      
-      - name: Check for unsafe inline JavaScript
-        run: |
-          echo "Checking for unsafe inline JavaScript patterns..."
-          
-          UNSAFE_JS_FOUND=0
-          
-          # Check for eval() usage
-          if grep -rE "eval\s*\(" --include="*.html" --include="*.js" .; then
-            echo "⚠️  Warning: Found eval() usage (potential XSS vector)"
-            UNSAFE_JS_FOUND=1
-          fi
-          
-          # Check for innerHTML with user input (basic pattern)
-          if grep -rE "\.innerHTML\s*=" --include="*.js" .; then
-            echo "⚠️  Warning: Found innerHTML assignment (verify sanitization)"
-          fi
-          
-          # Check for document.write
-          if grep -rE "document\.write\s*\(" --include="*.html" --include="*.js" .; then
-            echo "⚠️  Warning: Found document.write() usage"
-          fi
-          
-          if [ $UNSAFE_JS_FOUND -eq 0 ]; then
-            echo "✅ No critical unsafe JavaScript patterns found"
-          fi
-          
-          # Don't fail on warnings for inline JS, just report
-          exit 0
-      
-      - name: Check for tracking scripts and third-party security
-        run: python3 .github/scripts/security-check.py
-      
-      - name: Verify external links security
-        shell: bash
-        run: |
-          echo "Checking external links for security attributes..."
+          persist-credentials: false
 
-          if grep -rE "<a[^>]+href\s*=\s*['\"]https?://" --include="*.html" . | grep -v "rel=" | grep -v "localhost"; then
-            echo "⚠️  Warning: Some external links may be missing rel='noopener noreferrer'"
-          fi
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
 
-          if grep -rE "(src|href)\s*=\s*['\"]http://[^'\"]+['\"]" --include="*.html" . | grep -v "localhost"; then
-            echo "⚠️  Warning: Found non-HTTPS external resources (mixed content risk)"
-          fi
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.x"
 
-          echo "✅ External link security check complete"
+      - name: Run local security checks
+        run: npm run security:check
 
   report:
     name: Quality Report Summary
     runs-on: ubuntu-latest
-    needs: [html-validation, accessibility-testing, security-checks]
+    needs: [static-tests, browser-tests, security-checks]
     if: always()
-    
+
     steps:
       - name: Generate summary
         run: |
-          echo "## Quality Check Summary" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "| Check | Status |" >> $GITHUB_STEP_SUMMARY
-          echo "|-------|--------|" >> $GITHUB_STEP_SUMMARY
-          echo "| HTML Validation | ${{ needs.html-validation.result == 'success' && '✅ Passed' || '❌ Failed' }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Accessibility Testing | ${{ needs.accessibility-testing.result == 'success' && '✅ Passed' || '❌ Failed' }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Security Checks | ${{ needs.security-checks.result == 'success' && '✅ Passed' || '❌ Failed' }} |" >> $GITHUB_STEP_SUMMARY
+          echo "## Quality Check Summary" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Check | Status |" >> "$GITHUB_STEP_SUMMARY"
+          echo "|-------|--------|" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Static, unit and data checks | ${{ needs.static-tests.result == 'success' && '✅ Passed' || '❌ Failed' }} |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Browser and accessibility tests | ${{ needs.browser-tests.result == 'success' && '✅ Passed' || '❌ Failed' }} |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Security checks | ${{ needs.security-checks.result == 'success' && '✅ Passed' || '❌ Failed' }} |" >> "$GITHUB_STEP_SUMMARY"

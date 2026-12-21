@@ -37,6 +37,8 @@ The UI must not imply certainty where ambiguity exists (e.g., during daylight sa
 Accessibility is a core requirement for this project.
 
 The project aims to follow WCAG 2.2 AA patterns where feasible, but does not claim formal conformance.
+See [ACCESSIBILITY.md](ACCESSIBILITY.md) for the current target, testing
+limitations, manual checks, and reporting process.
 
 Accessibility work focuses on:
 - Keyboard access
@@ -96,11 +98,21 @@ The project includes automated quality checks via GitHub Actions that run on all
 - Checks WCAG-related HTML requirements
 - Build fails on syntax errors or invalid markup
 
+**Unit and Data Tests:**
+- Uses Node's built-in test runner for pure helper tests and city-data invariants
+- Validates metadata counts, required fields, coordinates, aliases, and unique stable labels
+
+**Browser Smoke Tests:**
+- Uses Playwright with pinned dependencies and a managed local server serving `/` and `/timezone-helper/`
+- Exercises initialization, explicit city entry, populated suggestions, Markdown, and local assets
+- Covers Chromium, Firefox, desktop WebKit, and mobile Chrome/Safari profiles
+
 **Accessibility Testing:**
-- Automated WCAG 2.2 AA compliance checks using Playwright + axe-core
-- Tests all pages listed in `tests/accessibility.spec.js`
-- Build fails on critical or serious accessibility violations
-- Warns (non-blocking) on moderate violations
+- Runs automated WCAG 2.2 A/AA-targeted checks using Playwright + axe-core
+- Scans initial, populated, light, dark, and mobile states with a fixed clock/timezone
+- Fails on any detected violation for the configured tags, regardless of axe impact label
+- Records rule IDs, targets, impact, incomplete results, browser versions, and dependency versions as artifacts
+- Does not establish WCAG conformance; manual testing remains required
 
 **Security Checks:**
 - Scans for hardcoded secrets, API keys, or credentials
@@ -113,11 +125,16 @@ See [.github/QUALITY_CHECKS.md](.github/QUALITY_CHECKS.md) for full documentatio
 
 **Running checks locally:**
 ```bash
-npm install                  # First time only
-npm run quality:all          # Run all checks
+npm ci                       # Install the committed lockfile
+npx playwright install --with-deps chromium firefox webkit
+npm run quality:all          # Run all checks; Playwright manages its own server
 npm run validate:html        # HTML only
-npm run test:accessibility   # Accessibility only (requires local server)
+npm run test:unit            # Helper unit tests only
+npm run test:data            # City-data invariants and known-defect inventory
+npm run test:e2e             # Browser smoke tests only
+npm run test:accessibility   # Accessibility and preference-state scans only
 npm run security:check       # Security only
+npm run check:docs           # Local Markdown link check
 ```
 
 ### Manual Testing (Still Required)
@@ -143,7 +160,8 @@ Pull requests should include:
 
 All pull requests must pass automated quality checks before merge:
 - HTML validation must pass with no errors
-- Accessibility tests must pass with no critical or serious violations
+- Unit, data, and browser smoke tests must pass
+- Accessibility tests must report no detected WCAG 2.2 A/AA-targeted axe violations in the tested states
 - Security checks must pass with no secrets or tracking scripts detected
 
 The automated workflow provides detailed reports on failures. Review the Actions tab for specifics.
@@ -155,7 +173,7 @@ A change is complete only when:
 - Keyboard and accessibility behavior has not regressed
 - Edge cases are handled or explicitly documented
 - No hidden assumptions are introduced
-- All automated quality checks pass (HTML validation, accessibility, security)
+- All automated quality checks pass (HTML validation, unit/data, browser smoke, accessibility, docs, security)
 - Manual testing has been performed for user-facing changes
 
 ## GitHub Pages constraints (required)

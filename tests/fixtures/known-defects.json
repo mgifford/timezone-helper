@@ -1,0 +1,85 @@
+{
+  "capturedAt": "2026-12-20",
+  "baselineCommit": "537d4e3ca67f456bc86fd84aba270a34a633b9f5",
+  "note": "Known failures recorded by issue #12. These are reproductions for follow-up issues, not assertions that the defects are acceptable. Replace an inventory entry with an ordinary regression test when its issue is fixed.",
+  "defects": [
+    {
+      "id": "dst-valid-time-2026-03-08",
+      "issue": "https://github.com/mgifford/timezone-helper/issues/14",
+      "title": "A valid wall time after the spring transition is converted an hour late",
+      "steps": [
+        "Use timezone America/Toronto and date 2026-03-08.",
+        "Enter 03:30 as the proposed local time and enable the proposed option."
+      ],
+      "expected": "The proposed option resolves to 07:30 UTC and 03:30 local.",
+      "actual": "The proposed option resolves to 08:30 UTC and 04:30 local."
+    },
+    {
+      "id": "narrow-viewport-overlap",
+      "issue": "https://github.com/mgifford/timezone-helper/issues/17",
+      "title": "At 320 CSS pixels the theme button overlaps the page heading and results widen the document",
+      "steps": [
+        "Set the viewport to 320 CSS pixels.",
+        "Load a shared fragment with Paris and Ottawa."
+      ],
+      "expected": "The heading is not obscured, and populated results fit or scroll within a local table region.",
+      "actual": "The fixed theme button covers part of the heading; the document is wider than the viewport."
+    },
+    {
+      "id": "city-add-reports-false-error",
+      "issue": "https://github.com/mgifford/timezone-helper/issues/4",
+      "title": "Adding a valid city can also display a validation error",
+      "steps": [
+        "Enter Paris, FR in the city field.",
+        "Activate Add city or press Enter."
+      ],
+      "expected": "Paris is added without an error, and invalid text remains available for correction.",
+      "actual": "Paris is added, the field is cleared, and the page says Please type a city name."
+    },
+    {
+      "id": "reload-loses-meeting-parameters",
+      "issue": "https://github.com/mgifford/timezone-helper/issues/15",
+      "title": "Saved meeting parameters are not restored when the hash supplies cities",
+      "steps": [
+        "Load a fragment containing Paris and Ottawa.",
+        "Set date 2026-07-15, time 19:00, and length 90 minutes.",
+        "Reload the page."
+      ],
+      "expected": "The saved date, time, and length are restored, or the UI states that they are not part of the shared link.",
+      "actual": "The date is empty, the length returns to 60, and the time is re-defaulted despite values in localStorage."
+    },
+    {
+      "id": "zero-participant-weight",
+      "issue": "https://github.com/mgifford/timezone-helper/issues/15",
+      "title": "A participant count of zero is scored as one and restored as one",
+      "steps": [
+        "Load a fragment containing Paris and Ottawa.",
+        "Decrease Ottawa to zero people and reload."
+      ],
+      "expected": "Zero is either explicitly excluded everywhere or disallowed with an explicit minimum of one.",
+      "actual": "The row shows zero while scoring uses one, the hash omits the zero, and reload restores one."
+    },
+    {
+      "id": "ambiguous-bare-city-name",
+      "issue": "https://github.com/mgifford/timezone-helper/issues/4",
+      "title": "An ambiguous bare city name silently selects the last matching record",
+      "steps": [
+        "Enter Barcelona without a country code.",
+        "Choose the matching datalist suggestion or submit it."
+      ],
+      "expected": "The interface asks the user to choose between the matching city and country options.",
+      "actual": "Barcelona, Venezuela is added without a disambiguation prompt."
+    },
+    {
+      "id": "map-projection-mismatch",
+      "issue": "https://github.com/mgifford/timezone-helper/issues/5",
+      "title": "The participant overlay and base map use incompatible geometry",
+      "steps": [
+        "Load a populated meeting and view the participants map.",
+        "Compare the image dimensions, SVG viewBox, and plotted city coordinates."
+      ],
+      "expected": "The base map and markers share one documented projection and viewport.",
+      "actual": "The image is 1789 by 970, the overlay viewBox is 1800 by 900, and the marker transform is independently fitted."
+    }
+  ]
+}
