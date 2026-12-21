@@ -1,18 +1,6 @@
 {
   "capturedAt": "2026-12-20",
   "baselineCommit": "537d4e3ca67f456bc86fd84aba270a34a633b9f5",
-  "note": "Known failures recorded by issue #12. These are reproductions for follow-up issues, not assertions that the defects are acceptable. Replace an inventory entry with an ordinary regression test when its issue is fixed.",
-  "defects": [
-    {
-      "id": "map-projection-mismatch",
-      "issue": "https://github.com/mgifford/timezone-helper/issues/5",
-      "title": "The participant overlay and base map use incompatible geometry",
-      "steps": [
-        "Load a populated meeting and view the participants map.",
-        "Compare the image dimensions, SVG viewBox, and plotted city coordinates."
-      ],
-      "expected": "The base map and markers share one documented projection and viewport.",
-      "actual": "The image is 1789 by 970, the overlay viewBox is 1800 by 900, and the marker transform is independently fitted."
-    }
-  ]
+  "note": "No reproducible known defects remain in this inventory as of 2026-12-21. Add entries only for documented follow-up issues with reproducible steps; replace an entry with an ordinary regression test when its issue is fixed.",
+  "defects": []
 }

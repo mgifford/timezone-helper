@@ -7,6 +7,10 @@ let timeZoneRules = null;
 let meetingTime = null;
 let meetingStateModule = null;
 let meetingScoring = null;
+let worldMap = null;
+let worldLandPath = null;
+let worldLandPathPromise = null;
+let worldLandPathFailed = false;
 let currentMeetingState = null;
 let activeFoldKey = "";
 let selectedFoldInstantMs = null;
@@ -232,8 +236,14 @@ async function loadCitiesJson() {
         ? entry.identifiers.map(String)
         : [String(tz)];
 
-      const lat = typeof entry.lat === "number" ? entry.lat : 0;
-      const lon = typeof entry.lon === "number" ? entry.lon : 0;
+      const lat =
+        typeof entry.lat === "number" && Number.isFinite(entry.lat)
+          ? entry.lat
+          : null;
+      const lon =
+        typeof entry.lon === "number" && Number.isFinite(entry.lon)
+          ? entry.lon
+          : null;
 
       const displayName = countryCode ? `${name}, ${countryCode}` : String(name);
 
@@ -279,6 +289,13 @@ function cityExistsBySlug(slug) {
 
 function formatStateIssues(issues) {
   return issues.map(item => item.message).join(" ");
+}
+
+function compareCityLongitude(a, b) {
+  const aLon = Number.isFinite(a.lon) ? a.lon : -Infinity;
+  const bLon = Number.isFinite(b.lon) ? b.lon : -Infinity;
+  if (aLon === bLon) return 0;
+  return bLon - aLon;
 }
 
 function setStateStatus(message) {
@@ -450,7 +467,7 @@ function applyMeetingState(state) {
       ...allCities.find(item => item.slug === city.slug),
       people: city.people
     }))
-    .sort((a, b) => b.lon - a.lon);
+    .sort(compareCityLongitude);
 
   activeFoldKey = "";
   selectedFoldInstantMs = getFoldInstantForOccurrence(value);
@@ -565,7 +582,7 @@ function addCityByName(nameRaw) {
   setAddCityError("");
   const clone = { ...city, people: 1 };
   citiesInPoll.push(clone);
-  citiesInPoll.sort((a, b) => b.lon - a.lon);
+  citiesInPoll.sort(compareCityLongitude);
 
   renderCitiesTable();
   setActionStatus(`${city.name}, ${city.country} added with 1 participant.`);
@@ -1977,89 +1994,147 @@ function initEvents() {
     renderSuggestions();
     renderMap();
   });
+
+  const mapDetails = document.getElementById("cardMap");
+  if (mapDetails) {
+    mapDetails.addEventListener("toggle", () => renderMap());
+  }
 }
 
 // 14. Map
 
+function setMapStatus(message) {
+  const el = document.getElementById("mapStatus");
+  if (el) el.textContent = message;
+}
 
-// Overall SVG viewBox used by the base map and overlay
-const MAP_VIEWBOX_WIDTH  = 1800;
-const MAP_VIEWBOX_HEIGHT = 900;
+function drawWorldLandPath() {
+  const container = document.getElementById("participantsMapLand");
+  if (!container || !worldLandPath || container.querySelector("path")) return;
 
-// Linear mapping from geographic coordinates to SVG coordinates:
-//   x = MAP_LON_M * lon + MAP_LON_C
-//   y = MAP_LAT_A * lat + MAP_LAT_B
-// lon, lat in degrees.
-const MAP_LON_M = 4.951703040211287;
-const MAP_LON_C = 835.0654922175859;
-const MAP_LAT_A = -5.277002539105562;
-const MAP_LAT_B = 601.6106278617472;
+  const land = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  land.setAttribute("class", "world-land");
+  land.setAttribute("d", worldLandPath);
+  container.appendChild(land);
+}
 
-function projectLatLonToSvg(lat, lon) {
-  if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
-    return null;
+function loadWorldLandPath() {
+  if (worldLandPath || worldLandPathFailed) {
+    return Promise.resolve(Boolean(worldLandPath));
   }
+  if (!worldLandPathPromise) {
+    worldLandPathPromise = import("./src/world-land-path.js")
+      .then(module => {
+        worldLandPath = module.WORLD_LAND_PATH;
+        drawWorldLandPath();
+        return true;
+      })
+      .catch(error => {
+        console.error("Could not load the optional world land outline:", error);
+        worldLandPathFailed = true;
+        setMapStatus(
+          "The optional land outline could not load. Selected city markers and the participant table are still available."
+        );
+        return false;
+      });
+  }
+  return worldLandPathPromise;
+}
 
-  const x = MAP_LON_M * lon + MAP_LON_C;
-  const y = MAP_LAT_A * lat + MAP_LAT_B;
-
-  return { x, y };
+function addMapCityListItem(list, city, note = "") {
+  const people = Number(city.people);
+  const item = document.createElement("li");
+  item.textContent = `${city.name}, ${city.country} — ${people} participant${people === 1 ? "" : "s"} (${city.tz})${note ? ` — ${note}` : ""}.`;
+  list.appendChild(item);
 }
 
 function renderMap() {
+  const details = document.getElementById("cardMap");
   const svg = document.getElementById("participantsMap");
-  const cardMap = document.getElementById("cardMap");
-  if (!svg) return;
-
-  while (svg.firstChild) {
-    svg.removeChild(svg.firstChild);
-  }
+  const markers = document.getElementById("participantsMapMarkers");
+  const mapList = document.getElementById("participantsMapCities");
+  const wrapper = document.getElementById("mapWrapper");
+  if (!details || !svg || !markers) return;
 
   const activeCities = citiesInPoll.filter(city => Number(city.people) > 0);
 
   if (activeCities.length < 2) {
-    if (cardMap) cardMap.style.display = "none";
+    details.hidden = true;
+    details.open = false;
+    markers.replaceChildren();
+    if (mapList) mapList.replaceChildren();
+    setMapStatus("");
     return;
   }
 
-  if (cardMap && cardMap.style.display === "none") {
-    cardMap.style.display = "block";
+  details.hidden = false;
+  if (!details.open) return;
+
+  markers.replaceChildren();
+  if (mapList) mapList.replaceChildren();
+
+  if (!worldMap) {
+    if (wrapper) wrapper.hidden = true;
+    if (mapList) {
+      activeCities.forEach(city => addMapCityListItem(mapList, city));
+    }
+    setMapStatus(
+      "The optional map could not load. The participant table above still lists every selected city, time zone, and count."
+    );
+    return;
   }
 
-  const width = MAP_VIEWBOX_WIDTH;
-  const height = MAP_VIEWBOX_HEIGHT;
-  svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
-
-  const bg = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-  bg.setAttribute("x", "0");
-  bg.setAttribute("y", "0");
-  bg.setAttribute("width", String(width));
-  bg.setAttribute("height", String(height));
-  bg.setAttribute("fill", "transparent");
-  svg.appendChild(bg);
+  if (wrapper) wrapper.hidden = false;
+  let mappedCount = 0;
+  let missingCount = 0;
 
   activeCities.forEach(city => {
-    const proj = projectLatLonToSvg(city.lat, city.lon);
-    if (!proj) return;
+    const projected = worldMap.projectLatLonToSvg(city.lat, city.lon);
+    if (mapList) {
+      addMapCityListItem(
+        mapList,
+        city,
+        projected ? "" : "not plotted: coordinates unavailable"
+      );
+    }
+    if (!projected) {
+      missingCount += 1;
+      return;
+    }
 
+    mappedCount += 1;
     const people = Number(city.people);
-    const radius = 4 + Math.sqrt(people) * 1.5;
-
     const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-    circle.setAttribute("cx", proj.x.toFixed(1));
-    circle.setAttribute("cy", proj.y.toFixed(1));
-    circle.setAttribute("r", radius.toFixed(1));
-    circle.setAttribute(
-      "class",
-      people > 3 ? "map-city" : "map-city map-city-small"
-    );
+    circle.setAttribute("cx", projected.x.toFixed(1));
+    circle.setAttribute("cy", projected.y.toFixed(1));
+    circle.setAttribute("r", worldMap.markerRadius(people).toFixed(1));
+    circle.setAttribute("class", "map-city");
+    circle.setAttribute("data-city-slug", city.slug);
+    circle.setAttribute("data-participants", String(people));
 
     const title = document.createElementNS("http://www.w3.org/2000/svg", "title");
-    title.textContent = `${city.name} (${city.tz}) – ${people} participant${people === 1 ? "" : "s"}`;
+    title.textContent = `${city.name}, ${city.country} — ${people} participant${people === 1 ? "" : "s"} (${city.tz})`;
     circle.appendChild(title);
-
-    svg.appendChild(circle);
+    markers.appendChild(circle);
   });
+
+  let status =
+    missingCount > 0
+      ? `${mappedCount} of ${activeCities.length} selected cities are shown on the map. ${missingCount} selected ${missingCount === 1 ? "city has" : "cities have"} invalid or missing coordinates and ${missingCount === 1 ? "remains" : "remain"} in the participant table.`
+      : "";
+  if (worldLandPathFailed) {
+    status = `${status ? `${status} ` : ""}The optional land outline could not load. Selected city markers and the participant table are still available.`;
+  } else if (!worldLandPath) {
+    status = `${status ? `${status} ` : ""}Showing ${mappedCount} selected cities. The land outline is loading.`;
+  } else if (!status) {
+    status = `Showing ${mappedCount} selected cities on the land-outline map.`;
+  }
+  setMapStatus(status);
+
+  if (!worldLandPath && !worldLandPathFailed) {
+    loadWorldLandPath().then(() => renderMap());
+  }
+  drawWorldLandPath();
 }
 
 // 15. Init
@@ -2079,6 +2154,13 @@ async function init() {
       "Time-zone rules could not be loaded. Check that this page is served over HTTP and the local rule, meeting-time, meeting-state, and meeting-scoring modules are available."
     );
     return;
+  }
+
+  try {
+    worldMap = await import("./src/world-map.js");
+  } catch (error) {
+    console.error("Could not load the optional map geometry:", error);
+    worldMap = null;
   }
 
   await loadCitiesJson();

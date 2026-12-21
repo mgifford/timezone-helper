@@ -19,8 +19,11 @@ until the asset exists and has been checked.
 - Content: Should clearly represent the tool's purpose
 - Text: Should be readable even when thumbnail is small
 
-## Map Assets
+## Map Data
 
-**world-map-timezone.svg** – the detailed time-zone base map used by the
-participant map. Its projection does not currently match the participant
-overlay; see [issue #5](https://github.com/mgifford/timezone-helper/issues/5).
+The old unverified world-map SVGs were removed. The optional participant map
+now draws generated land-outline geometry from a pinned Natural Earth 1:110m
+source. The generated path lives in `src/world-land-path.js`, and the shared
+projection lives in `src/world-map.js`. See
+[docs/WORLD_MAP.md](../docs/WORLD_MAP.md) for the dataset, licence, projection,
+generation command, and size record.

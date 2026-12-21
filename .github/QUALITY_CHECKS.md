@@ -55,11 +55,13 @@ Individual commands:
 | `npm run test:e2e` | Initial state, explicit city entry, populated suggestions and Markdown, and local assets |
 | `npm run test:participants` | Meeting-first DOM order, explicit add and keyboard flow, ambiguous/invalid city names, 320px reflow, and removal focus |
 | `npm run test:comparison` | One comparison table with native headers, 2–3 option cases, cross-date/DST/zero-count rows, Markdown agreement, 320px/200% text, forced-colors labels, and keyboard horizontal scroll |
+| `npm run test:map` | Natural Earth shared projection, lazy local land path, marker positions/counts, zero counts, invalid coordinates, map-load fallbacks, 320px/200% text, and map alternatives |
 | `npm run test:state` | Versioned link round-trips across browser timezones, legacy defaults, zero counts, state precedence, optional/corrupt/denied storage, copy status, focus, and history navigation |
 | `npm run test:scoring` | Full-day quarter-hour candidate coverage, DST handling, burden explanations, disadvantaged-city text, and proposed-time deduplication |
 | `npm run test:timezone` | Pinned 2026f fixtures in each browser, stale-`Intl` isolation, range errors, gap/fold resolution, reference-zone dates, and local date/offset output |
 | `npm run test:accessibility` | Axe scans in initial, populated light/dark, mobile, city-error, empty, gap/fold, missing-data, clipboard-failure, contrast-more, and forced-colors states; theme preference, reduced-motion, contrast-token, keyboard-journey, and Tab-order checks |
 | `npm run tz:verify` | Rebuilds the 2026f rules with the pinned `zic` and fails if the committed generated file differs |
+| `npm run map:build` | Rebuilds the generated world land path from the pinned Natural Earth GeoJSON |
 | `npm run security:check` | Python tracking/resource checks plus the Node source security scan |
 | `npm run quality:all` | All non-security-script failures plus `security:check`; excludes the CI-only reporting wrapper |
 

@@ -82,6 +82,9 @@ jobs:
       - name: Run comparison table tests
         run: npm run test:comparison
 
+      - name: Run participant map tests
+        run: npm run test:map
+
       - name: Run meeting state and link tests
         run: npm run test:state
 
