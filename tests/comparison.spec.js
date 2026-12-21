@@ -392,12 +392,33 @@ test("the comparison stays usable at 320px with 200% text size", async ({
   await page.evaluate(() => {
     document.documentElement.style.fontSize = "200%";
   });
+  await page.waitForTimeout(100);
 
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= window.innerWidth + 2,
-    ),
-  ).toBe(true);
+  const layout = await page.evaluate(() => {
+    const clientWidth = document.documentElement.clientWidth;
+    const overflow = [...document.querySelectorAll("body *")]
+      .filter(element => {
+        if (element.closest(".table-scroll")) return false;
+        const box = element.getBoundingClientRect();
+        return box.right > clientWidth + 1 || box.left < -1;
+      })
+      .slice(0, 20)
+      .map(element => ({
+        tag: element.tagName,
+        id: element.id,
+        className: String(element.className).slice(0, 80),
+        right: Math.round(element.getBoundingClientRect().right),
+        text: (element.textContent || "").trim().slice(0, 80),
+      }));
+    return {
+      clientWidth,
+      scrollWidth: document.documentElement.scrollWidth,
+      overflow,
+    };
+  });
+  expect(layout.scrollWidth, JSON.stringify(layout)).toBeLessThanOrEqual(
+    layout.clientWidth + 2,
+  );
   const region = page.getByRole("region", {
     name: "Meeting option comparison table",
   });
