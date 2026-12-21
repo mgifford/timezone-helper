@@ -76,6 +76,9 @@ jobs:
       - name: Run smoke tests
         run: npm run test:e2e
 
+      - name: Run meeting state and link tests
+        run: npm run test:state
+
       - name: Run time-zone and meeting-time browser tests
         run: npm run test:timezone
 

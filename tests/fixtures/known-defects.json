@@ -26,29 +26,6 @@
       "actual": "Paris is added, the field is cleared, and the page says Please type a city name."
     },
     {
-      "id": "reload-loses-meeting-parameters",
-      "issue": "https://github.com/mgifford/timezone-helper/issues/15",
-      "title": "Saved meeting parameters are not restored when the hash supplies cities",
-      "steps": [
-        "Load a fragment containing Paris and Ottawa.",
-        "Set date 2026-07-15, time 19:00, and length 90 minutes.",
-        "Reload the page."
-      ],
-      "expected": "The saved date, time, and length are restored, or the UI states that they are not part of the shared link.",
-      "actual": "The date is empty, the length returns to 60, and the time is re-defaulted despite values in localStorage."
-    },
-    {
-      "id": "zero-participant-weight",
-      "issue": "https://github.com/mgifford/timezone-helper/issues/15",
-      "title": "A participant count of zero is scored as one and restored as one",
-      "steps": [
-        "Load a fragment containing Paris and Ottawa.",
-        "Decrease Ottawa to zero people and reload."
-      ],
-      "expected": "Zero is either explicitly excluded everywhere or disallowed with an explicit minimum of one.",
-      "actual": "The row shows zero while scoring uses one, the hash omits the zero, and reload restores one."
-    },
-    {
       "id": "ambiguous-bare-city-name",
       "issue": "https://github.com/mgifford/timezone-helper/issues/4",
       "title": "An ambiguous bare city name silently selects the last matching record",

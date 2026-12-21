@@ -128,9 +128,11 @@ channel.
 ## Data and maintenance
 
 The app does not include analytics or send meeting data to a server. It
-currently stores theme and meeting state in browser `localStorage`; optional,
-documented persistence and resilience when storage is denied are tracked in
-[issue #15](https://github.com/mgifford/timezone-helper/issues/15).
+keeps the theme preference in browser `localStorage`. Meeting setup is saved
+only after the user checks **Remember this setup in this browser**, and the
+disclosure explains that it stays on this device. A separate **Clear saved
+settings** control removes it. Corrupt or denied storage is handled with
+visible feedback and optional persistence never blocks meeting tools.
 
 Review this document when accessibility-relevant UI, tests, or preferences
 change, or at least when the roadmap is re-planned. No formal conformance
